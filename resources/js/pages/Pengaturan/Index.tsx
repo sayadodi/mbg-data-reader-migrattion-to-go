@@ -23,6 +23,8 @@ interface Props {
 
 export default function PengaturanIndex({ users, dusuns }: Props) {
     const { props } = usePage<SharedPageProps>();
+    const routes = props.routes;
+    const usersBase = routes.pengaturanUsers ?? '/';
     const me = props.auth?.user;
 
     const profilForm = useForm({
@@ -81,12 +83,14 @@ export default function PengaturanIndex({ users, dusuns }: Props) {
 
     const submitProfil = (e: FormEvent) => {
         e.preventDefault();
-        profilForm.put('/pengaturan/profil', { preserveScroll: true });
+        if (!routes.pengaturanProfil) return;
+        profilForm.put(routes.pengaturanProfil, { preserveScroll: true });
     };
 
     const submitPass = (e: FormEvent) => {
         e.preventDefault();
-        passForm.put('/pengaturan/password', {
+        if (!routes.pengaturanPassword) return;
+        passForm.put(routes.pengaturanPassword, {
             preserveScroll: true,
             onSuccess: () => passForm.reset(),
         });
@@ -121,16 +125,16 @@ export default function PengaturanIndex({ users, dusuns }: Props) {
     const submitUser = (e: FormEvent) => {
         e.preventDefault();
         if (editingUser) {
-            userForm.put(`/pengaturan/users/${editingUser.id}`, { onSuccess: () => setUserModalOpen(false) });
+            userForm.put(`${usersBase}/${editingUser.id}`, { onSuccess: () => setUserModalOpen(false) });
         } else {
-            userForm.post('/pengaturan/users', { onSuccess: () => setUserModalOpen(false) });
+            userForm.post(usersBase, { onSuccess: () => setUserModalOpen(false) });
         }
     };
 
     const submitResetPass = (e: FormEvent) => {
         e.preventDefault();
         if (!resetTarget) return;
-        resetForm.put(`/pengaturan/users/${resetTarget.id}/password`, {
+        resetForm.put(`${usersBase}/${resetTarget.id}/k`, {
             onSuccess: () => {
                 setResetTarget(null);
                 resetForm.reset();
@@ -145,7 +149,7 @@ export default function PengaturanIndex({ users, dusuns }: Props) {
     const confirmDeleteUser = () => {
         if (!deleteTarget) return;
         setDeleting(true);
-        router.delete(`/pengaturan/users/${deleteTarget.id}`, {
+        router.delete(`${usersBase}/${deleteTarget.id}`, {
             preserveScroll: true,
             onFinish: () => {
                 setDeleting(false);

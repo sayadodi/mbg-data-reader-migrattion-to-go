@@ -23,6 +23,19 @@ type ImportQuery struct {
 	Kategori string `json:"kategori"`
 }
 
+const importFilterSessionKey = "mbg_flt_import"
+
+func Filter(r *web.Request) *web.Response {
+	q, err := r.Bind[ImportQuery]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	if r.HasSession() {
+		r.Session().Put(importFilterSessionKey, q)
+	}
+	return web.Redirect(mbg.PathsFrom(r).Import)
+}
+
 type ImportForm struct {
 	File            *web.Upload `json:"file"`
 	DusunID         int64       `json:"dusun_id"`
@@ -32,7 +45,12 @@ type ImportForm struct {
 
 func Index(r *web.Request) *web.Response {
 	user := models.CurrentUser(r)
-	q, _ := r.Query[ImportQuery]()
+	var q ImportQuery
+	if r.HasSession() {
+		if saved, ok := r.Session().Value[ImportQuery](importFilterSessionKey); ok {
+			q = saved
+		}
+	}
 
 	dusunScope := user.EffectiveDusunID()
 	dusuns, err := actions.ScopedDusuns(r, dusunScope)
@@ -176,8 +194,11 @@ func Store(r *web.Request) *web.Response {
 	models.RecordActivity(r, user, &targetDusunID, &dusunNama, "penerima.import",
 		fmt.Sprintf("Impor %s (%s): +%d baru, %d diperbarui, %d dilewati", labelKat, summary.Format, summary.Created, summary.Updated, summary.Skipped+summary.SkippedOtherDusun))
 
+	if r.HasSession() {
+		r.Session().Put(importFilterSessionKey, ImportQuery{DusunID: targetDusunID, Kategori: defaultKode})
+	}
 	msg := fmt.Sprintf("Impor %s (%s) selesai: %d data baru, %d diperbarui.", dusun.Nama, summary.Format, summary.Created, summary.Updated)
-	res := web.Redirect(fmt.Sprintf("/import?dusun_id=%d", targetDusunID)).With("success", msg)
+	res := web.Redirect(mbg.PathsFrom(r).Import).With("success", msg)
 	if summary.SkippedOtherDusun > 0 {
 		res = res.With("warning", fmt.Sprintf("%d NIK dilewati karena sudah terdaftar di dusun lain.", summary.SkippedOtherDusun))
 	} else if summary.Skipped > 0 {

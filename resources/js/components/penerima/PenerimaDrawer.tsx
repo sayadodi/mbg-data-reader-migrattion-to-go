@@ -1,4 +1,3 @@
-import { Link } from '@inertiajs/react';
 import {
     AlertCircle,
     ArrowRight,
@@ -17,6 +16,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useMemo, useRef, type FormEvent } from 'react';
 
 import { useExactNikCheck } from '../../hooks/useExactNikCheck';
+import { penerimaFilterPath, useAppRoutes, visitFiltered } from '../../lib/routes';
 import {
     calcPregnancyInfo,
     evaluateLivePenerimaWarnings,
@@ -88,6 +88,7 @@ export default function PenerimaDrawer({
     onNavigateNext,
     onSubmitAndNext,
 }: PenerimaDrawerProps) {
+    const routes = useAppRoutes();
     const fieldRefs = useRef<Partial<Record<FocusField, HTMLElement | null>>>({});
     const formRef = useRef<HTMLFormElement | null>(null);
 
@@ -519,14 +520,20 @@ export default function PenerimaDrawer({
                                             </div>
                                             {mainNikCheck.activeRecipient.same_dusun &&
                                                 mainNikCheck.activeRecipient.kategori_kode && (
-                                                    <Link
-                                                        href={`/penerima/${mainNikCheck.activeRecipient.kategori_kode}?search=${encodeURIComponent(data.nik)}`}
-                                                        onClick={onClose}
-                                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#C53030] hover:bg-rose-700 text-white text-[11px] font-bold transition-colors"
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            const kode = mainNikCheck.activeRecipient!.kategori_kode;
+                                                            onClose();
+                                                            visitFiltered(penerimaFilterPath(routes, kode), {
+                                                                search: data.nik,
+                                                            });
+                                                        }}
+                                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#C53030] hover:bg-rose-700 text-white text-[11px] font-bold transition-colors cursor-pointer"
                                                     >
                                                         <ExternalLink size={12} /> Buka di{' '}
                                                         {mainNikCheck.activeRecipient.kategori}
-                                                    </Link>
+                                                    </button>
                                                 )}
                                         </div>
                                     )}

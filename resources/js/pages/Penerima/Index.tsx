@@ -25,6 +25,7 @@ import PenerimaMoveModal from '../../components/penerima/PenerimaMoveModal';
 import type { MasterIbuOpt, PenerimaItem, PenerimaMoveData, PenerimaSaveData } from '../../components/penerima/types';
 import TableLoadingBar from '../../components/TableLoadingBar';
 import AdminLayout from '../../layouts/AdminLayout';
+import { penerimaFilterPath, penerimaPath } from '../../lib/routes';
 import {
     calcPregnancyInfo,
     formatAge,
@@ -81,6 +82,9 @@ export default function PenerimaIndex({
     masterIbus,
 }: Props) {
     const { props } = usePage<SharedPageProps>();
+    const routes = props.routes;
+    const baseUrl = penerimaPath(routes, kategori.kode);
+    const filterUrl = penerimaFilterPath(routes, kategori.kode);
     const user = props.auth?.user;
     const isPetugas = user?.role === 'petugas_dusun';
 
@@ -209,7 +213,7 @@ export default function PenerimaIndex({
                 page: patch.page !== undefined ? patch.page : 1,
             };
             setSelectedIds([]);
-            router.get(`/penerima/${kategori.kode}`, next, {
+            router.post(filterUrl, next, {
                 only: ['items', 'pagination', 'severityCounts', 'filters'],
                 preserveState: true,
                 preserveScroll: true,
@@ -218,7 +222,7 @@ export default function PenerimaIndex({
                 onFinish: () => setIsFiltering(false),
             });
         },
-        [kategori.kode],
+        [filterUrl],
     );
 
     // Debounced live search (280ms) — skips redundant call when matching server filter
@@ -291,7 +295,7 @@ export default function PenerimaIndex({
                     ? items[editingQueueIndex + 1].id
                     : null;
 
-            saveForm.put(`/penerima/${kategori.kode}/${editingItem.id}`, {
+            saveForm.put(`${baseUrl}/${editingItem.id}`, {
                 preserveScroll: true,
                 onSuccess: (page) => {
                     if (nextCandidateId !== null) {
@@ -306,7 +310,7 @@ export default function PenerimaIndex({
                 },
             });
         } else {
-            saveForm.post(`/penerima/${kategori.kode}`, {
+            saveForm.post(baseUrl, {
                 preserveScroll: true,
                 onSuccess: () => setDrawerOpen(false),
             });
@@ -338,7 +342,7 @@ export default function PenerimaIndex({
     const submitMove = (e: FormEvent) => {
         e.preventDefault();
         if (!movingItem) return;
-        moveForm.patch(`/penerima/${kategori.kode}/${movingItem.id}/pindah`, {
+        moveForm.patch(`${baseUrl}/${movingItem.id}/m`, {
             onSuccess: () => setMovingItem(null),
         });
     };
@@ -365,7 +369,7 @@ export default function PenerimaIndex({
         if (!deleteTarget) return;
         setDeleting(true);
         if (deleteTarget.kind === 'one') {
-            router.delete(`/penerima/${kategori.kode}/${deleteTarget.item.id}`, {
+            router.delete(`${baseUrl}/${deleteTarget.item.id}`, {
                 preserveScroll: true,
                 onFinish: () => {
                     setDeleting(false);
@@ -373,7 +377,7 @@ export default function PenerimaIndex({
                 },
             });
         } else {
-            router.delete(`/penerima/${kategori.kode}`, {
+            router.delete(baseUrl, {
                 data: { mode: 'selected', ids: selectedIds },
                 preserveScroll: true,
                 onSuccess: () => setSelectedIds([]),
@@ -388,7 +392,7 @@ export default function PenerimaIndex({
     const handleBulkDeleteAll = (e: FormEvent) => {
         e.preventDefault();
         if (deletingAll) return;
-        router.delete(`/penerima/${kategori.kode}`, {
+        router.delete(baseUrl, {
             data: {
                 mode: 'all',
                 dusun_id: filters.dusun_id,

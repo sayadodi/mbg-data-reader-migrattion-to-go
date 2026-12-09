@@ -20,11 +20,12 @@ export default function PortalLayout({ activeNav, children }: PortalLayoutProps)
     const { props } = usePage<SharedPageProps>();
 
     const user = props.auth?.user;
+    const routes = props.routes;
     const staffHref = user
         ? user.role === 'developer' && !user.dev_full_access
-            ? '/dev/monitor'
-            : '/dashboard'
-        : '/login';
+            ? (routes.devMonitor ?? routes.login)
+            : (routes.dashboard ?? routes.login)
+        : routes.login;
     const staffLabel = user
         ? user.role === 'developer' && !user.dev_full_access
             ? 'Panel Pantau'

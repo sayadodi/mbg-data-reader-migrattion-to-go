@@ -17,6 +17,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/actions"
+	"app/mbg"
 	"app/models"
 )
 
@@ -30,6 +31,43 @@ type ListFilters struct {
 	StatusValidasi string `json:"status_validasi"`
 	PerPage        int    `json:"per_page"`
 	Page           int    `json:"page"`
+}
+
+type FilterRequest struct {
+	ListFilters
+	Reset bool `json:"reset"`
+}
+
+func filterSessionKey(kode string) string {
+	return "mbg_flt_penerima_" + kode
+}
+
+func Filter(r *web.Request) *web.Response {
+	paths := mbg.PathsFrom(r)
+	kode, ok := paths.ResolveKategori(r.PathValue("kategori"))
+	if !ok {
+		return web.Abort(http.StatusNotFound)
+	}
+
+	req, err := r.Bind[FilterRequest]()
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	if r.HasSession() {
+		key := filterSessionKey(kode)
+		if req.Reset {
+			r.Session().Forget(key)
+		} else {
+			req.Search = strings.TrimSpace(req.Search)
+			if len(req.Search) > 120 {
+				req.Search = req.Search[:120]
+			}
+			r.Session().Put(key, req.ListFilters)
+		}
+	}
+
+	return web.Redirect(paths.PenerimaURL(kode))
 }
 
 type PenerimaRow struct {
@@ -77,8 +115,8 @@ type SaveForm struct {
 }
 
 func Index(r *web.Request) *web.Response {
-	kode := r.PathValue("kategori")
-	if !models.ValidKategoriKode(kode) {
+	kode, ok := mbg.PathsFrom(r).ResolveKategori(r.PathValue("kategori"))
+	if !ok {
 		return web.Abort(http.StatusNotFound)
 	}
 
@@ -89,7 +127,12 @@ func Index(r *web.Request) *web.Response {
 
 	user := models.CurrentUser(r)
 	today := models.TodayWIB(r)
-	filters, _ := r.Query[ListFilters]()
+	var filters ListFilters
+	if r.HasSession() {
+		if saved, ok := r.Session().Value[ListFilters](filterSessionKey(kode)); ok {
+			filters = saved
+		}
+	}
 
 	perPage := 15
 	switch filters.PerPage {
@@ -271,8 +314,8 @@ func Index(r *web.Request) *web.Response {
 }
 
 func Store(r *web.Request) *web.Response {
-	kode := r.PathValue("kategori")
-	if !models.ValidKategoriKode(kode) {
+	kode, ok := mbg.PathsFrom(r).ResolveKategori(r.PathValue("kategori"))
+	if !ok {
 		return web.Abort(http.StatusNotFound)
 	}
 	kategori, err := models.FindKategoriByKode(r, kode)
@@ -330,8 +373,8 @@ func Store(r *web.Request) *web.Response {
 }
 
 func Update(r *web.Request) *web.Response {
-	kode := r.PathValue("kategori")
-	if !models.ValidKategoriKode(kode) {
+	kode, ok := mbg.PathsFrom(r).ResolveKategori(r.PathValue("kategori"))
+	if !ok {
 		return web.Abort(http.StatusNotFound)
 	}
 	kategori, err := models.FindKategoriByKode(r, kode)
@@ -426,8 +469,8 @@ func Update(r *web.Request) *web.Response {
 }
 
 func Destroy(r *web.Request) *web.Response {
-	kode := r.PathValue("kategori")
-	if !models.ValidKategoriKode(kode) {
+	kode, ok := mbg.PathsFrom(r).ResolveKategori(r.PathValue("kategori"))
+	if !ok {
 		return web.Abort(http.StatusNotFound)
 	}
 	kategori, err := models.FindKategoriByKode(r, kode)

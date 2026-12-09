@@ -31,6 +31,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 
 import CommandPalette from '../components/CommandPalette';
 import ToastStack from '../components/ToastStack';
+import { penerimaFilterPath, penerimaPath, visitFiltered } from '../lib/routes';
 import type { SharedPageProps } from '../types/mbg';
 
 interface AdminLayoutProps {
@@ -80,6 +81,7 @@ const timelineItems = [
 
 export default function AdminLayout({ title, subtitle, activePath, children }: AdminLayoutProps) {
     const { props } = usePage<SharedPageProps>();
+    const routes = props.routes;
     const user = props.auth?.user;
     const flash = props.flash || {};
     const counts = props.sidebarCounts;
@@ -137,16 +139,18 @@ export default function AdminLayout({ title, subtitle, activePath, children }: A
 
     // Automatic session keep-alive every 25 minutes (PRD F-03)
     useEffect(() => {
+        if (!routes.keepAlive) return;
+        const keepAliveUrl = routes.keepAlive;
         const interval = window.setInterval(
             () => {
                 if (navigator.onLine) {
-                    void fetch('/session/keep-alive', { credentials: 'same-origin' }).catch(() => {});
+                    void fetch(keepAliveUrl, { credentials: 'same-origin' }).catch(() => {});
                 }
             },
             25 * 60 * 1000,
         );
         return () => window.clearInterval(interval);
-    }, []);
+    }, [routes.keepAlive]);
 
     // NetworkGuard listeners (PRD 3.3 #4)
     useEffect(() => {
@@ -197,11 +201,15 @@ export default function AdminLayout({ title, subtitle, activePath, children }: A
     const isPenerimaActive = activePath.startsWith('/penerima/');
 
     const handleLogout = () => {
-        router.post('/logout');
+        if (routes.logout) {
+            router.post(routes.logout);
+        }
     };
 
     const handleDisableFullAccess = () => {
-        router.post('/dev/monitor/toggle-access');
+        if (routes.devToggleAccess) {
+            router.post(routes.devToggleAccess);
+        }
     };
 
     const navItemCls = (active: boolean) =>
@@ -218,7 +226,7 @@ export default function AdminLayout({ title, subtitle, activePath, children }: A
                 {/* Brand */}
                 <div className="h-[68px] px-4 flex items-center justify-between border-b border-[#E4DFD3] dark:border-[#2C332F] shrink-0">
                     <Link
-                        href={isMonitorOnlyDev ? '/dev/monitor' : '/dashboard'}
+                        href={isMonitorOnlyDev ? (routes.devMonitor ?? '/') : (routes.dashboard ?? '/')}
                         prefetch="hover"
                         cacheFor="20s"
                         className="flex items-center gap-3 min-w-0"
@@ -267,7 +275,7 @@ export default function AdminLayout({ title, subtitle, activePath, children }: A
                                 </div>
                             )}
                             <Link
-                                href="/dev/monitor"
+                                href={routes.devMonitor ?? '/'}
                                 prefetch="hover"
                                 cacheFor="15s"
                                 title={compact ? 'Panel Pantau' : undefined}
@@ -285,7 +293,7 @@ export default function AdminLayout({ title, subtitle, activePath, children }: A
                         <>
                             <div className="space-y-1">
                                 <Link
-                                    href="/dashboard"
+                                    href={routes.dashboard ?? '/'}
                                     prefetch="hover"
                                     cacheFor="20s"
                                     title={compact ? 'Dashboard' : undefined}
@@ -309,13 +317,17 @@ export default function AdminLayout({ title, subtitle, activePath, children }: A
                                     {timelineItems.map((item) => {
                                         const active = activePath === item.href;
                                         const countVal = counts ? counts[item.kode] : null;
+                                        const targetUrl = penerimaPath(routes, item.kode);
+                                        const filterUrl = penerimaFilterPath(routes, item.kode);
                                         return (
                                             <Link
                                                 key={item.kode}
-                                                href={item.href}
-                                                prefetch="hover"
-                                                cacheFor="20s"
-                                                onClick={() => setMobileOpen(false)}
+                                                href={targetUrl}
+                                                onClick={(e) => {
+                                                    e.preventDefault();
+                                                    setMobileOpen(false);
+                                                    visitFiltered(filterUrl, { reset: true });
+                                                }}
                                                 className={`${
                                                     compact
                                                         ? 'flex items-center justify-center py-2.5 rounded-xl'
@@ -368,13 +380,17 @@ export default function AdminLayout({ title, subtitle, activePath, children }: A
                                     </div>
                                 )}
                                 <Link
-                                    href="/master-ibu"
-                                    prefetch="hover"
-                                    cacheFor="20s"
+                                    href={routes.masterIbu ?? '/'}
                                     title={compact ? 'Master Data Ibu' : undefined}
                                     aria-label="Master Data Ibu"
                                     className={navItemCls(activePath === '/master-ibu')}
-                                    onClick={() => setMobileOpen(false)}
+                                    onClick={(e) => {
+                                        e.preventDefault();
+                                        setMobileOpen(false);
+                                        if (routes.masterIbuFilter) {
+                                            visitFiltered(routes.masterIbuFilter, { reset: true });
+                                        }
+                                    }}
                                 >
                                     <Users size={17} className="shrink-0" />
                                     {!compact && (
@@ -389,7 +405,7 @@ export default function AdminLayout({ title, subtitle, activePath, children }: A
                                     )}
                                 </Link>
                                 <Link
-                                    href="/import"
+                                    href={routes.import ?? '/'}
                                     prefetch="hover"
                                     cacheFor="20s"
                                     title={compact ? 'Impor Data Excel' : undefined}
@@ -401,7 +417,7 @@ export default function AdminLayout({ title, subtitle, activePath, children }: A
                                     {!compact && <span className="truncate">Impor Data Excel</span>}
                                 </Link>
                                 <Link
-                                    href="/export"
+                                    href={routes.export ?? '/'}
                                     prefetch="hover"
                                     cacheFor="20s"
                                     title={compact ? 'Ekspor Excel & PDF' : undefined}
@@ -423,7 +439,7 @@ export default function AdminLayout({ title, subtitle, activePath, children }: A
                                         </div>
                                     )}
                                     <Link
-                                        href="/dusun"
+                                        href={routes.dusun ?? '/'}
                                         prefetch="hover"
                                         cacheFor="20s"
                                         title={compact ? 'Wilayah Dusun' : undefined}
@@ -435,7 +451,7 @@ export default function AdminLayout({ title, subtitle, activePath, children }: A
                                         {!compact && <span className="truncate">Wilayah Dusun</span>}
                                     </Link>
                                     <Link
-                                        href="/kolom"
+                                        href={routes.kolom ?? '/'}
                                         prefetch="hover"
                                         cacheFor="20s"
                                         title={compact ? 'Kolom Dinamis' : undefined}
@@ -447,7 +463,7 @@ export default function AdminLayout({ title, subtitle, activePath, children }: A
                                         {!compact && <span className="truncate">Kolom Dinamis</span>}
                                     </Link>
                                     <Link
-                                        href="/pengaturan"
+                                        href={routes.pengaturan ?? '/'}
                                         prefetch="hover"
                                         cacheFor="20s"
                                         title={compact ? 'Pengaturan & Akun' : undefined}
@@ -542,7 +558,7 @@ export default function AdminLayout({ title, subtitle, activePath, children }: A
                             </div>
                             <div className="flex items-center gap-2">
                                 <Link
-                                    href="/dev/monitor"
+                                    href={routes.devMonitor ?? '/'}
                                     className="px-2.5 py-1 rounded-lg bg-[#1D211F]/10 hover:bg-[#1D211F]/20 text-xs font-bold"
                                 >
                                     Panel Pantau
@@ -651,7 +667,7 @@ export default function AdminLayout({ title, subtitle, activePath, children }: A
                     {isMonitorOnlyDev ? (
                         <div className="grid grid-cols-2 px-2 pt-1.5">
                             <Link
-                                href="/dev/monitor"
+                                href={routes.devMonitor ?? '/'}
                                 className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-[11px] font-semibold ${
                                     activePath === '/dev/monitor'
                                         ? 'text-[#1B4332] dark:text-emerald-300'
@@ -673,7 +689,7 @@ export default function AdminLayout({ title, subtitle, activePath, children }: A
                     ) : (
                         <div className="grid grid-cols-5 px-1 pt-1.5">
                             <Link
-                                href="/dashboard"
+                                href={routes.dashboard ?? '/'}
                                 prefetch="hover"
                                 cacheFor="20s"
                                 className={`relative flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-[10px] font-semibold ${
@@ -714,7 +730,7 @@ export default function AdminLayout({ title, subtitle, activePath, children }: A
                             </button>
 
                             <Link
-                                href="/import"
+                                href={routes.import ?? '/'}
                                 prefetch="hover"
                                 cacheFor="20s"
                                 className={`relative flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-[10px] font-semibold ${
@@ -735,7 +751,7 @@ export default function AdminLayout({ title, subtitle, activePath, children }: A
                             </Link>
 
                             <Link
-                                href="/export"
+                                href={routes.export ?? '/'}
                                 prefetch="hover"
                                 cacheFor="20s"
                                 className={`relative flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-[10px] font-semibold ${
@@ -810,11 +826,17 @@ export default function AdminLayout({ title, subtitle, activePath, children }: A
                                         const Icon = item.icon;
                                         const active = activePath === item.href;
                                         const countVal = counts ? counts[item.kode] : null;
+                                        const targetUrl = penerimaPath(routes, item.kode);
+                                        const filterUrl = penerimaFilterPath(routes, item.kode);
                                         return (
                                             <Link
                                                 key={item.kode}
-                                                href={item.href}
-                                                onClick={() => setCycleSheetOpen(false)}
+                                                href={targetUrl}
+                                                onClick={(e) => {
+                                                    e.preventDefault();
+                                                    setCycleSheetOpen(false);
+                                                    visitFiltered(filterUrl, { reset: true });
+                                                }}
                                                 className={`p-3.5 rounded-2xl border flex flex-col gap-2 transition-colors ${
                                                     active
                                                         ? 'border-[#1B4332] bg-[#E8F3EC]/60 dark:border-emerald-400 dark:bg-emerald-500/15'

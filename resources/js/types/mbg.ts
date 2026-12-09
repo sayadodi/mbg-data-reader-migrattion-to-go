@@ -24,8 +24,44 @@ export interface FlashMessages {
     status?: string | null;
 }
 
+export interface AppRoutes {
+    login: string;
+    logout?: string;
+    keepAlive?: string;
+    dashboard?: string;
+    penerima?: Record<string, string>;
+    penerimaFilter?: Record<string, string>;
+    penerimaTemplate?: Record<string, string>;
+    masterIbu?: string;
+    masterIbuFilter?: string;
+    masterIbuSearch?: string;
+    masterIbuSync?: string;
+    import?: string;
+    importFilter?: string;
+    importTemplate04?: string;
+    export?: string;
+    exportFilter?: string;
+    exportExcel?: string;
+    exportPdf?: string;
+    dusun?: string;
+    kolom?: string;
+    pengaturan?: string;
+    pengaturanProfil?: string;
+    pengaturanPassword?: string;
+    pengaturanUsers?: string;
+    devMonitor?: string;
+    devToggleAccess?: string;
+    devMaintenance?: string;
+    devBackup?: string;
+    devOptimize?: string;
+    devTestAlert?: string;
+    devClearLogs?: string;
+}
+
 export interface SharedPageProps {
     name: string;
+    csrf_token?: string;
+    routes: AppRoutes;
     auth: {
         user: AuthUser | null;
     };

@@ -1,6 +1,7 @@
 import { Search, UserCheck, X } from 'lucide-react';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 
+import { postJsonFetch, useAppRoutes } from '../../lib/routes';
 import { formatNikGroups } from '../../lib/validation';
 import type { MasterIbuOpt } from './types';
 
@@ -17,6 +18,7 @@ export default function MasterIbuCombobox({
     onSelect,
     onClear,
 }: MasterIbuComboboxProps) {
+    const routes = useAppRoutes();
     const [query, setQuery] = useState('');
     const [results, setResults] = useState<MasterIbuOpt[]>(initialOptions);
     const [openList, setOpenList] = useState(false);
@@ -30,19 +32,17 @@ export default function MasterIbuCombobox({
 
     useEffect(() => {
         const trimmed = query.trim();
-        if (!trimmed) {
+        if (!trimmed || !routes.masterIbuSearch) {
             setResults(initialOptions);
             setLoading(false);
             return;
         }
+        const searchUrl = routes.masterIbuSearch;
         const controller = new AbortController();
         setLoading(true);
         const timer = window.setTimeout(async () => {
             try {
-                const res = await fetch(`/master-ibu/search?q=${encodeURIComponent(trimmed)}&context=main`, {
-                    headers: { Accept: 'application/json' },
-                    signal: controller.signal,
-                });
+                const res = await postJsonFetch(searchUrl, { q: trimmed, context: 'main' }, controller.signal);
                 if (!res.ok) return;
                 const data = (await res.json()) as { results?: MasterIbuOpt[] };
                 if (data.results) {
@@ -65,7 +65,7 @@ export default function MasterIbuCombobox({
             window.clearTimeout(timer);
             controller.abort();
         };
-    }, [query, initialOptions]);
+    }, [query, initialOptions, routes.masterIbuSearch]);
 
     useEffect(() => {
         const onDocClick = (e: MouseEvent) => {

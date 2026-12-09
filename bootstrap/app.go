@@ -181,8 +181,15 @@ func share(r *web.Request) (inertia.Props, error) {
 		flash["status"] = r.Session().Get("status")
 	}
 
+	csrfToken := ""
+	if r.HasSession() {
+		csrfToken = r.Session().Token()
+	}
+
 	props := inertia.Props{
-		"name": cfg.App.Name,
+		"name":       cfg.App.Name,
+		"csrf_token": csrfToken,
+		"routes":     mbg.PathsFrom(r).ClientRoutes(user),
 		"auth": map[string]any{
 			"user": userSummary,
 		},

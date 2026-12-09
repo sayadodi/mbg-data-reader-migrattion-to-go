@@ -52,11 +52,12 @@ func Store(r *web.Request) *web.Response {
 
 	models.RecordActivity(r, user, user.DusunID, nil, "auth.login", fmt.Sprintf("Login berhasil (%s)", user.Role))
 
+	p := mbg.PathsFrom(r)
 	if user.IsDeveloper() {
-		return web.Redirect("/dev/monitor")
+		return web.Redirect(p.DevMonitor)
 	}
 
-	return web.Redirect("/dashboard")
+	return web.Redirect(p.Dashboard)
 }
 
 func Destroy(r *web.Request) *web.Response {
@@ -73,7 +74,7 @@ func Destroy(r *web.Request) *web.Response {
 
 	inertia.ClearHistory(r)
 
-	return web.Redirect("/login")
+	return web.Redirect(mbg.PathsFrom(r).Login)
 }
 
 func KeepAlive(r *web.Request) *web.Response {

@@ -5,6 +5,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 
 import ConfirmDialog from '../../components/ConfirmDialog';
 import AdminLayout from '../../layouts/AdminLayout';
+import { useAppRoutes } from '../../lib/routes';
 import type { KolomDinamisItem } from '../../types/mbg';
 
 interface KategoriOption {
@@ -19,6 +20,8 @@ interface Props {
 }
 
 export default function KolomIndex({ koloms, kategoris }: Props) {
+    const routes = useAppRoutes();
+    const kolomBase = routes.kolom ?? '/';
     const [modalOpen, setModalOpen] = useState(false);
     const [editing, setEditing] = useState<KolomDinamisItem | null>(null);
     const [deleteTarget, setDeleteTarget] = useState<KolomDinamisItem | null>(null);
@@ -80,9 +83,9 @@ export default function KolomIndex({ koloms, kategoris }: Props) {
     const submit = (e: FormEvent) => {
         e.preventDefault();
         if (editing) {
-            form.put(`/kolom/${editing.id}`, { onSuccess: () => setModalOpen(false) });
+            form.put(`${kolomBase}/${editing.id}`, { onSuccess: () => setModalOpen(false) });
         } else {
-            form.post('/kolom', { onSuccess: () => setModalOpen(false) });
+            form.post(kolomBase, { onSuccess: () => setModalOpen(false) });
         }
     };
 
@@ -93,7 +96,7 @@ export default function KolomIndex({ koloms, kategoris }: Props) {
     const confirmDelete = () => {
         if (!deleteTarget) return;
         setDeleting(true);
-        router.delete(`/kolom/${deleteTarget.id}`, {
+        router.delete(`${kolomBase}/${deleteTarget.id}`, {
             preserveScroll: true,
             onFinish: () => {
                 setDeleting(false);

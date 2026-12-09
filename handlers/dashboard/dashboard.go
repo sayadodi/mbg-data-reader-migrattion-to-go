@@ -12,12 +12,12 @@ import (
 )
 
 type ActionAlert struct {
-	Kode   string `json:"kode"`
-	Title  string `json:"title"`
-	Detail string `json:"detail"`
-	Count  int    `json:"count"`
-	Type   string `json:"type"`
-	URL    string `json:"url"`
+	Kode         string `json:"kode"`
+	Title        string `json:"title"`
+	Detail       string `json:"detail"`
+	Count        int    `json:"count"`
+	Type         string `json:"type"`
+	StatusFilter string `json:"status_filter"`
 }
 
 type DusunMatrixRow struct {
@@ -154,42 +154,42 @@ func Index(r *web.Request) *web.Response {
 	actionAlerts := make([]ActionAlert, 0, 4)
 	if alertBumilHPHT > 0 {
 		actionAlerts = append(actionAlerts, ActionAlert{
-			Kode:   models.KategoriBumil,
-			Title:  "Ibu Hamil (HPHT > 11 Bulan)",
-			Detail: "Periksa status persalinan dan pindahkan ke Ibu Menyusui.",
-			Count:  alertBumilHPHT,
-			Type:   "danger",
-			URL:    "/penerima/bumil?status_validasi=merah",
+			Kode:         models.KategoriBumil,
+			Title:        "Ibu Hamil (HPHT > 11 Bulan)",
+			Detail:       "Periksa status persalinan dan pindahkan ke Ibu Menyusui.",
+			Count:        alertBumilHPHT,
+			Type:         "danger",
+			StatusFilter: "merah",
 		})
 	}
 	if alertBusuiAnak > 0 {
 		actionAlerts = append(actionAlerts, ActionAlert{
-			Kode:   models.KategoriBusui,
-			Title:  "Ibu Menyusui (Anak > 2 Tahun)",
-			Detail: "Usia anak pendamping melewati 24 bulan; lanjutkan pindah ke Batita.",
-			Count:  alertBusuiAnak,
-			Type:   "danger",
-			URL:    "/penerima/busui?status_validasi=merah",
+			Kode:         models.KategoriBusui,
+			Title:        "Ibu Menyusui (Anak > 2 Tahun)",
+			Detail:       "Usia anak pendamping melewati 24 bulan; lanjutkan pindah ke Batita.",
+			Count:        alertBusuiAnak,
+			Type:         "danger",
+			StatusFilter: "merah",
 		})
 	}
 	if alertBatita3Thn > 0 {
 		actionAlerts = append(actionAlerts, ActionAlert{
-			Kode:   models.KategoriBatita,
-			Title:  "Batita (Usia ≥ 3 Tahun)",
-			Detail: "Anak siap dipindahkan ke kategori Balita.",
-			Count:  alertBatita3Thn,
-			Type:   "warning",
-			URL:    "/penerima/batita?status_validasi=bermasalah",
+			Kode:         models.KategoriBatita,
+			Title:        "Batita (Usia ≥ 3 Tahun)",
+			Detail:       "Anak siap dipindahkan ke kategori Balita.",
+			Count:        alertBatita3Thn,
+			Type:         "warning",
+			StatusFilter: "bermasalah",
 		})
 	}
 	if alertBalita5Thn > 0 {
 		actionAlerts = append(actionAlerts, ActionAlert{
-			Kode:   models.KategoriBalita,
-			Title:  "Balita (Usia ≥ 5 Tahun / Lulus)",
-			Detail: "Usia anak mencapai ≥ 60 bulan; evaluasi kelulusan program.",
-			Count:  alertBalita5Thn,
-			Type:   "danger",
-			URL:    "/penerima/balita?status_validasi=merah",
+			Kode:         models.KategoriBalita,
+			Title:        "Balita (Usia ≥ 5 Tahun / Lulus)",
+			Detail:       "Usia anak mencapai ≥ 60 bulan; evaluasi kelulusan program.",
+			Count:        alertBalita5Thn,
+			Type:         "danger",
+			StatusFilter: "merah",
 		})
 	}
 

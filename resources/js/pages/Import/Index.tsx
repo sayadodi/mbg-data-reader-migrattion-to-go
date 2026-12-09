@@ -1,4 +1,4 @@
-import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
+import { Head, router, useForm, usePage } from '@inertiajs/react';
 import {
     AlertCircle,
     CheckCircle2,
@@ -15,6 +15,7 @@ import { useEffect, useRef, useState, type DragEvent, type FormEvent } from 'rea
 
 import TableLoadingBar from '../../components/TableLoadingBar';
 import AdminLayout from '../../layouts/AdminLayout';
+import { penerimaFilterPath, penerimaTemplatePath, visitFiltered } from '../../lib/routes';
 import type { DusunOption, SharedPageProps } from '../../types/mbg';
 
 interface KategoriOption {
@@ -72,6 +73,7 @@ export default function ImportIndex({
     recentImports,
 }: Props) {
     const { props } = usePage<SharedPageProps>();
+    const routes = props.routes;
     const user = props.auth?.user;
     const isPetugas = user?.role === 'petugas_dusun';
     const canManageVillage = Boolean(user?.can_manage_village);
@@ -100,9 +102,10 @@ export default function ImportIndex({
 
     const handleDusunChange = (nextDusun: number) => {
         form.setData('dusun_id', nextDusun);
-        router.get(
-            '/import',
-            { dusun_id: nextDusun, kategori: form.data.kategori_kode || undefined },
+        if (!routes.importFilter) return;
+        router.post(
+            routes.importFilter,
+            { dusun_id: nextDusun, kategori: form.data.kategori_kode || '' },
             {
                 only: ['selectedDusun', 'categoryRows', 'totals', 'recentImports'],
                 preserveState: true,
@@ -146,7 +149,8 @@ export default function ImportIndex({
             setClientErr('Pilih file Excel (.xlsx) terlebih dahulu.');
             return;
         }
-        form.post('/import', {
+        if (!routes.import) return;
+        form.post(routes.import, {
             forceFormData: true,
             preserveScroll: true,
             onSuccess: () => {
@@ -415,12 +419,15 @@ export default function ImportIndex({
 
                         <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
                             {categoryRows.map((row) => (
-                                <Link
+                                <button
                                     key={row.kode}
-                                    href={`/penerima/${row.kode}?dusun_id=${form.data.dusun_id}`}
-                                    prefetch="hover"
-                                    cacheFor="20s"
-                                    className="p-3.5 sm:p-4 rounded-xl border border-[#E4DFD3] dark:border-[#2C332F] bg-[#FAF8F4] dark:bg-[#131615] hover:border-[#1B4332]/45 transition-colors space-y-2"
+                                    type="button"
+                                    onClick={() =>
+                                        visitFiltered(penerimaFilterPath(routes, row.kode), {
+                                            dusun_id: form.data.dusun_id,
+                                        })
+                                    }
+                                    className="text-left p-3.5 sm:p-4 rounded-xl border border-[#E4DFD3] dark:border-[#2C332F] bg-[#FAF8F4] dark:bg-[#131615] hover:border-[#1B4332]/45 transition-colors space-y-2 cursor-pointer"
                                 >
                                     <div className="flex items-center justify-between gap-1">
                                         <span className="text-xs font-bold text-[#1D211F] dark:text-[#F1EFEA] truncate">
@@ -435,7 +442,7 @@ export default function ImportIndex({
                                         <span className="text-[#9C661F] dark:text-amber-400">{row.kuning} K</span>
                                         <span className="text-[#A63A32] dark:text-rose-400">{row.merah} M</span>
                                     </div>
-                                </Link>
+                                </button>
                             ))}
                         </div>
                     </div>
@@ -457,7 +464,7 @@ export default function ImportIndex({
                             </p>
                         </div>
                         <a
-                            href="/import/template-04"
+                            href={routes.importTemplate04 ?? '#'}
                             className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 sm:py-2 rounded-xl bg-[#1B4332] hover:bg-[#143326] dark:bg-emerald-500 dark:text-[#0E1914] text-white text-xs font-bold shrink-0 transition-colors"
                         >
                             <FileSpreadsheet size={15} /> Template Nasional (template-04)
@@ -468,7 +475,7 @@ export default function ImportIndex({
                         {kategoris.map((k) => (
                             <a
                                 key={k.kode}
-                                href={`/penerima/${k.kode}/template`}
+                                href={penerimaTemplatePath(routes, k.kode)}
                                 className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl border border-[#E4DFD3] dark:border-[#2C332F] bg-[#FAF8F4] dark:bg-[#131615] hover:border-[#1B4332]/45 text-xs font-bold text-[#1D211F] dark:text-[#E5E3DD] transition-colors"
                             >
                                 <Download size={14} className="text-[#1B4332] dark:text-emerald-400 shrink-0" />

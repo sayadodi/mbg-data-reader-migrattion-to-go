@@ -1,4 +1,3 @@
-import { Link } from '@inertiajs/react';
 import {
     AlertTriangle,
     ArrowUpRight,
@@ -20,6 +19,7 @@ import {
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect } from 'react';
 
+import { penerimaFilterPath, useAppRoutes, visitFiltered } from '../lib/routes';
 import { calcPregnancyInfo, formatAge, formatIsoDateShort, formatNikGroups } from '../lib/validation';
 import type { GuidelineWarning } from '../types/mbg';
 import CopyNikButton from './CopyNikButton';
@@ -121,6 +121,7 @@ function WarningChipList({ warnings }: { warnings: GuidelineWarning[] }) {
 }
 
 export default function MasterIbuRelationModal({ item, onClose, onEdit }: Props) {
+    const routes = useAppRoutes();
     useEffect(() => {
         if (!item) return;
         const onKey = (e: KeyboardEvent) => {
@@ -501,14 +502,23 @@ export default function MasterIbuRelationModal({ item, onClose, onEdit }: Props)
 
                                                         <div className="pt-2 border-t border-[#ECE8DE] dark:border-[#2C332F] flex items-center justify-between gap-2">
                                                             {active.same_dusun && active.kategori_kode ? (
-                                                                <Link
-                                                                    href={`/penerima/${active.kategori_kode}?search=${encodeURIComponent(item.nik)}`}
-                                                                    onClick={onClose}
-                                                                    className="inline-flex items-center gap-1 text-xs font-bold text-[#1B4332] dark:text-emerald-300 hover:underline"
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => {
+                                                                        onClose();
+                                                                        visitFiltered(
+                                                                            penerimaFilterPath(
+                                                                                routes,
+                                                                                active.kategori_kode,
+                                                                            ),
+                                                                            { search: item.nik },
+                                                                        );
+                                                                    }}
+                                                                    className="inline-flex items-center gap-1 text-xs font-bold text-[#1B4332] dark:text-emerald-300 hover:underline cursor-pointer"
                                                                 >
                                                                     <span>Buka di {active.kategori_nama}</span>
                                                                     <ArrowUpRight size={13} />
-                                                                </Link>
+                                                                </button>
                                                             ) : (
                                                                 <span className="text-[11px] text-[#7A827D] font-medium">
                                                                     Tercatat di wilayah dusun lain
@@ -643,16 +653,25 @@ export default function MasterIbuRelationModal({ item, onClose, onEdit }: Props)
 
                                                                     <div className="pt-2 border-t border-[#ECE8DE] dark:border-[#2C332F] flex items-center justify-between gap-2">
                                                                         {child.same_dusun && child.kategori_kode ? (
-                                                                            <Link
-                                                                                href={`/penerima/${child.kategori_kode}?search=${encodeURIComponent(child.nik)}`}
-                                                                                onClick={onClose}
-                                                                                className="inline-flex items-center gap-1 text-xs font-bold text-[#1B4332] dark:text-emerald-300 hover:underline"
+                                                                            <button
+                                                                                type="button"
+                                                                                onClick={() => {
+                                                                                    onClose();
+                                                                                    visitFiltered(
+                                                                                        penerimaFilterPath(
+                                                                                            routes,
+                                                                                            child.kategori_kode,
+                                                                                        ),
+                                                                                        { search: child.nik },
+                                                                                    );
+                                                                                }}
+                                                                                className="inline-flex items-center gap-1 text-xs font-bold text-[#1B4332] dark:text-emerald-300 hover:underline cursor-pointer"
                                                                             >
                                                                                 <span>
                                                                                     Buka di {child.kategori_nama}
                                                                                 </span>
                                                                                 <ArrowUpRight size={13} />
-                                                                            </Link>
+                                                                            </button>
                                                                         ) : (
                                                                             <span className="text-[11px] text-[#7A827D] font-medium">
                                                                                 Wilayah dusun lain (identitas

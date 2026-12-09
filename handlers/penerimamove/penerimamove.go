@@ -12,6 +12,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/actions"
+	"app/mbg"
 	"app/models"
 )
 
@@ -25,8 +26,9 @@ type MoveForm struct {
 }
 
 func Update(r *web.Request) *web.Response {
-	fromKode := r.PathValue("kategori")
-	if !models.ValidKategoriKode(fromKode) {
+	paths := mbg.PathsFrom(r)
+	fromKode, ok := paths.ResolveKategori(r.PathValue("kategori"))
+	if !ok {
 		return web.Abort(http.StatusNotFound)
 	}
 	fromKat, err := models.FindKategoriByKode(r, fromKode)
@@ -250,5 +252,5 @@ func Update(r *web.Request) *web.Response {
 	dusunID := p.DusunID
 	models.RecordActivity(r, user, &dusunID, nil, "penerima.move", fmt.Sprintf("Pindah kategori #%d: %s → %s", p.ID, fromKode, toKode))
 
-	return web.Redirect("/penerima/"+toKode).With("success", fmt.Sprintf("Data berhasil dipindahkan ke kategori %s.", toKat.Nama))
+	return web.Redirect(paths.PenerimaURL(toKode)).With("success", fmt.Sprintf("Data berhasil dipindahkan ke kategori %s.", toKat.Nama))
 }

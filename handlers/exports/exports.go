@@ -13,6 +13,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/actions"
+	"app/mbg"
 	"app/models"
 	"app/services"
 )
@@ -23,9 +24,42 @@ type ExportQuery struct {
 	Format     string `json:"format"`
 }
 
+const exportFilterSessionKey = "mbg_flt_export"
+
+func Filter(r *web.Request) *web.Response {
+	q, err := r.Bind[ExportQuery]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	if r.HasSession() {
+		r.Session().Put(exportFilterSessionKey, q)
+	}
+	return web.Redirect(mbg.PathsFrom(r).Export)
+}
+
+func resolveExportParams(r *web.Request) ExportQuery {
+	q, _ := r.Bind[ExportQuery]()
+	if q.DusunID <= 0 && r.HasSession() {
+		if saved, ok := r.Session().Value[ExportQuery](exportFilterSessionKey); ok {
+			if q.DusunID <= 0 {
+				q.DusunID = saved.DusunID
+			}
+			if q.KategoriID <= 0 {
+				q.KategoriID = saved.KategoriID
+			}
+		}
+	}
+	return q
+}
+
 func Index(r *web.Request) *web.Response {
 	user := models.CurrentUser(r)
-	q, _ := r.Query[ExportQuery]()
+	var q ExportQuery
+	if r.HasSession() {
+		if saved, ok := r.Session().Value[ExportQuery](exportFilterSessionKey); ok {
+			q = saved
+		}
+	}
 
 	dusunScope := user.EffectiveDusunID()
 	dusuns, err := actions.ScopedDusuns(r, dusunScope)
@@ -57,7 +91,7 @@ func Index(r *web.Request) *web.Response {
 
 func Excel(r *web.Request) *web.Response {
 	user := models.CurrentUser(r)
-	q, _ := r.Query[ExportQuery]()
+	q := resolveExportParams(r)
 
 	dusunID := q.DusunID
 	if scope := user.EffectiveDusunID(); scope != nil {
@@ -231,7 +265,7 @@ func Excel(r *web.Request) *web.Response {
 
 func PDF(r *web.Request) *web.Response {
 	user := models.CurrentUser(r)
-	q, _ := r.Query[ExportQuery]()
+	q := resolveExportParams(r)
 
 	dusunID := q.DusunID
 	if scope := user.EffectiveDusunID(); scope != nil {

@@ -25,8 +25,8 @@ type ImportForm struct {
 }
 
 func Template(r *web.Request) *web.Response {
-	kode := r.PathValue("kategori")
-	if !models.ValidKategoriKode(kode) {
+	kode, ok := mbg.PathsFrom(r).ResolveKategori(r.PathValue("kategori"))
+	if !ok {
 		return web.Abort(http.StatusNotFound)
 	}
 	kat, err := models.FindKategoriByKode(r, kode)
@@ -49,8 +49,8 @@ func Template(r *web.Request) *web.Response {
 }
 
 func Store(r *web.Request) *web.Response {
-	kode := r.PathValue("kategori")
-	if !models.ValidKategoriKode(kode) {
+	kode, ok := mbg.PathsFrom(r).ResolveKategori(r.PathValue("kategori"))
+	if !ok {
 		return web.Abort(http.StatusNotFound)
 	}
 

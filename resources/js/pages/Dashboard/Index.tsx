@@ -15,6 +15,7 @@ import { motion } from 'motion/react';
 
 import AnimatedNumber from '../../components/portal/AnimatedNumber';
 import AdminLayout from '../../layouts/AdminLayout';
+import { penerimaFilterPath, penerimaPath, useAppRoutes, visitFiltered } from '../../lib/routes';
 
 interface ActionAlert {
     kode: string;
@@ -22,7 +23,7 @@ interface ActionAlert {
     detail: string;
     count: number;
     type: 'danger' | 'warning';
-    url: string;
+    status_filter: string;
 }
 
 interface DusunMatrixRow {
@@ -56,6 +57,7 @@ interface Props {
 }
 
 export default function DashboardIndex({ summary, actionAlerts, dusunMatrix }: Props) {
+    const routes = useAppRoutes();
     const validCount = Math.max(0, summary.total - summary.merah - summary.kuning);
     const pctOfTotal = (val: number) => (summary.total > 0 ? Math.round((val / summary.total) * 100) : 0);
     const maxDusunTotal = Math.max(1, ...dusunMatrix.map((d) => d.total));
@@ -73,7 +75,7 @@ export default function DashboardIndex({ summary, actionAlerts, dusunMatrix }: P
             icon: HeartPulse,
             dotCls: 'bg-[#C83E5B]',
             boxStyle: 'bg-[#FCECEF] text-[#B32846] dark:bg-rose-500/15 dark:text-rose-300',
-            href: '/penerima/bumil',
+            href: penerimaPath(routes, 'bumil'),
         },
         {
             label: 'Ibu Menyusui',
@@ -83,7 +85,7 @@ export default function DashboardIndex({ summary, actionAlerts, dusunMatrix }: P
             icon: HeartHandshake,
             dotCls: 'bg-[#7E4A9E]',
             boxStyle: 'bg-[#F4ECF9] text-[#6B378C] dark:bg-purple-500/15 dark:text-purple-300',
-            href: '/penerima/busui',
+            href: penerimaPath(routes, 'busui'),
         },
         {
             label: 'Batita (< 3 Thn)',
@@ -93,7 +95,7 @@ export default function DashboardIndex({ summary, actionAlerts, dusunMatrix }: P
             icon: Baby,
             dotCls: 'bg-[#C97A1B]',
             boxStyle: 'bg-[#FDF3E3] text-[#9C661F] dark:bg-amber-500/15 dark:text-amber-300',
-            href: '/penerima/batita',
+            href: penerimaPath(routes, 'batita'),
         },
         {
             label: 'Balita (3–5 Thn)',
@@ -103,7 +105,7 @@ export default function DashboardIndex({ summary, actionAlerts, dusunMatrix }: P
             icon: Smile,
             dotCls: 'bg-[#1B4332] dark:bg-emerald-400',
             boxStyle: 'bg-[#E8F3EC] text-[#1B4332] dark:bg-emerald-500/15 dark:text-emerald-300',
-            href: '/penerima/balita',
+            href: penerimaPath(routes, 'balita'),
         },
     ];
 
@@ -125,8 +127,10 @@ export default function DashboardIndex({ summary, actionAlerts, dusunMatrix }: P
                             <Link
                                 key={c.kode}
                                 href={c.href}
-                                prefetch="hover"
-                                cacheFor="20s"
+                                onClick={(e) => {
+                                    e.preventDefault();
+                                    visitFiltered(penerimaFilterPath(routes, c.kode), { reset: true });
+                                }}
                                 className="group bg-white dark:bg-[#1A1E1C] border border-[#E4DFD3] dark:border-[#2C332F] rounded-2xl p-3.5 sm:p-5 hover:border-[#1B4332]/45 dark:hover:border-emerald-500/45 transition-all flex flex-col justify-between gap-3 sm:gap-4"
                             >
                                 <div className="flex items-start justify-between gap-2 sm:gap-3">
@@ -189,7 +193,7 @@ export default function DashboardIndex({ summary, actionAlerts, dusunMatrix }: P
                                 </div>
                             </div>
                             <Link
-                                href="/export"
+                                href={routes.export ?? '/'}
                                 prefetch="hover"
                                 cacheFor="20s"
                                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#E4DFD3] dark:border-[#2C332F] bg-[#F7F5F0] dark:bg-[#222725] text-xs font-semibold text-[#1B4332] dark:text-emerald-300 hover:border-[#1B4332]/40 transition-colors"
@@ -279,9 +283,13 @@ export default function DashboardIndex({ summary, actionAlerts, dusunMatrix }: P
                                 </span>
                             </div>
                             <Link
-                                href="/master-ibu"
-                                prefetch="hover"
-                                cacheFor="20s"
+                                href={routes.masterIbu ?? '/'}
+                                onClick={(e) => {
+                                    e.preventDefault();
+                                    if (routes.masterIbuFilter) {
+                                        visitFiltered(routes.masterIbuFilter, { reset: true });
+                                    }
+                                }}
                                 className="text-xs font-semibold text-[#1B4332] dark:text-emerald-400 hover:underline"
                             >
                                 Master Ibu →
@@ -310,12 +318,15 @@ export default function DashboardIndex({ summary, actionAlerts, dusunMatrix }: P
 
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                             {actionAlerts.map((alert) => (
-                                <Link
+                                <button
                                     key={alert.kode}
-                                    href={alert.url}
-                                    prefetch="hover"
-                                    cacheFor="15s"
-                                    className={`group p-4 rounded-xl border flex items-center justify-between gap-3 transition-all ${
+                                    type="button"
+                                    onClick={() =>
+                                        visitFiltered(penerimaFilterPath(routes, alert.kode), {
+                                            status_validasi: alert.status_filter,
+                                        })
+                                    }
+                                    className={`group text-left p-4 rounded-xl border flex items-center justify-between gap-3 transition-all cursor-pointer ${
                                         alert.type === 'danger'
                                             ? 'bg-[#FFF8F8] dark:bg-rose-500/10 border-rose-200 dark:border-rose-500/30 hover:border-rose-400'
                                             : 'bg-[#FFFCF5] dark:bg-amber-500/10 border-amber-200 dark:border-amber-500/30 hover:border-amber-400'
@@ -348,7 +359,7 @@ export default function DashboardIndex({ summary, actionAlerts, dusunMatrix }: P
                                             className="transition-transform group-hover:translate-x-0.5"
                                         />
                                     </span>
-                                </Link>
+                                </button>
                             ))}
                         </div>
                     </section>
@@ -460,9 +471,14 @@ export default function DashboardIndex({ summary, actionAlerts, dusunMatrix }: P
                                         </div>
 
                                         <div className="grid grid-cols-4 gap-1.5 text-center tabular-nums">
-                                            <Link
-                                                href={`/penerima/bumil?dusun_id=${row.id}`}
-                                                className="py-1.5 px-1 rounded-xl bg-[#FCECEF]/70 dark:bg-rose-500/10"
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    visitFiltered(penerimaFilterPath(routes, 'bumil'), {
+                                                        dusun_id: row.id,
+                                                    })
+                                                }
+                                                className="py-1.5 px-1 rounded-xl bg-[#FCECEF]/70 dark:bg-rose-500/10 cursor-pointer"
                                             >
                                                 <div className="text-[10px] font-semibold text-[#646B66] dark:text-[#98A29D]">
                                                     Bumil
@@ -470,10 +486,15 @@ export default function DashboardIndex({ summary, actionAlerts, dusunMatrix }: P
                                                 <div className="text-sm font-bold text-[#B32846] dark:text-rose-300">
                                                     {row.bumil}
                                                 </div>
-                                            </Link>
-                                            <Link
-                                                href={`/penerima/busui?dusun_id=${row.id}`}
-                                                className="py-1.5 px-1 rounded-xl bg-[#F4ECF9]/70 dark:bg-purple-500/10"
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    visitFiltered(penerimaFilterPath(routes, 'busui'), {
+                                                        dusun_id: row.id,
+                                                    })
+                                                }
+                                                className="py-1.5 px-1 rounded-xl bg-[#F4ECF9]/70 dark:bg-purple-500/10 cursor-pointer"
                                             >
                                                 <div className="text-[10px] font-semibold text-[#646B66] dark:text-[#98A29D]">
                                                     Busui
@@ -481,10 +502,15 @@ export default function DashboardIndex({ summary, actionAlerts, dusunMatrix }: P
                                                 <div className="text-sm font-bold text-[#6B378C] dark:text-purple-300">
                                                     {row.busui}
                                                 </div>
-                                            </Link>
-                                            <Link
-                                                href={`/penerima/batita?dusun_id=${row.id}`}
-                                                className="py-1.5 px-1 rounded-xl bg-[#FDF3E3]/70 dark:bg-amber-500/10"
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    visitFiltered(penerimaFilterPath(routes, 'batita'), {
+                                                        dusun_id: row.id,
+                                                    })
+                                                }
+                                                className="py-1.5 px-1 rounded-xl bg-[#FDF3E3]/70 dark:bg-amber-500/10 cursor-pointer"
                                             >
                                                 <div className="text-[10px] font-semibold text-[#646B66] dark:text-[#98A29D]">
                                                     Batita
@@ -492,10 +518,15 @@ export default function DashboardIndex({ summary, actionAlerts, dusunMatrix }: P
                                                 <div className="text-sm font-bold text-[#9C661F] dark:text-amber-300">
                                                     {row.batita}
                                                 </div>
-                                            </Link>
-                                            <Link
-                                                href={`/penerima/balita?dusun_id=${row.id}`}
-                                                className="py-1.5 px-1 rounded-xl bg-[#E8F3EC]/70 dark:bg-emerald-500/10"
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    visitFiltered(penerimaFilterPath(routes, 'balita'), {
+                                                        dusun_id: row.id,
+                                                    })
+                                                }
+                                                className="py-1.5 px-1 rounded-xl bg-[#E8F3EC]/70 dark:bg-emerald-500/10 cursor-pointer"
                                             >
                                                 <div className="text-[10px] font-semibold text-[#646B66] dark:text-[#98A29D]">
                                                     Balita
@@ -503,7 +534,7 @@ export default function DashboardIndex({ summary, actionAlerts, dusunMatrix }: P
                                                 <div className="text-sm font-bold text-[#1B4332] dark:text-emerald-300">
                                                     {row.balita}
                                                 </div>
-                                            </Link>
+                                            </button>
                                         </div>
                                     </div>
                                 );
@@ -590,44 +621,56 @@ export default function DashboardIndex({ summary, actionAlerts, dusunMatrix }: P
                                                     </div>
                                                 </td>
                                                 <td className="px-4 py-3.5 text-right tabular-nums">
-                                                    <Link
-                                                        href={`/penerima/bumil?dusun_id=${row.id}`}
-                                                        prefetch="hover"
-                                                        cacheFor="20s"
-                                                        className="font-semibold text-[#B32846] dark:text-rose-300 hover:underline"
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            visitFiltered(penerimaFilterPath(routes, 'bumil'), {
+                                                                dusun_id: row.id,
+                                                            })
+                                                        }
+                                                        className="font-semibold text-[#B32846] dark:text-rose-300 hover:underline cursor-pointer"
                                                     >
                                                         {row.bumil}
-                                                    </Link>
+                                                    </button>
                                                 </td>
                                                 <td className="px-4 py-3.5 text-right tabular-nums">
-                                                    <Link
-                                                        href={`/penerima/busui?dusun_id=${row.id}`}
-                                                        prefetch="hover"
-                                                        cacheFor="20s"
-                                                        className="font-semibold text-[#6B378C] dark:text-purple-300 hover:underline"
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            visitFiltered(penerimaFilterPath(routes, 'busui'), {
+                                                                dusun_id: row.id,
+                                                            })
+                                                        }
+                                                        className="font-semibold text-[#6B378C] dark:text-purple-300 hover:underline cursor-pointer"
                                                     >
                                                         {row.busui}
-                                                    </Link>
+                                                    </button>
                                                 </td>
                                                 <td className="px-4 py-3.5 text-right tabular-nums">
-                                                    <Link
-                                                        href={`/penerima/batita?dusun_id=${row.id}`}
-                                                        prefetch="hover"
-                                                        cacheFor="20s"
-                                                        className="font-semibold text-[#9C661F] dark:text-amber-300 hover:underline"
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            visitFiltered(penerimaFilterPath(routes, 'batita'), {
+                                                                dusun_id: row.id,
+                                                            })
+                                                        }
+                                                        className="font-semibold text-[#9C661F] dark:text-amber-300 hover:underline cursor-pointer"
                                                     >
                                                         {row.batita}
-                                                    </Link>
+                                                    </button>
                                                 </td>
                                                 <td className="px-4 py-3.5 text-right tabular-nums">
-                                                    <Link
-                                                        href={`/penerima/balita?dusun_id=${row.id}`}
-                                                        prefetch="hover"
-                                                        cacheFor="20s"
-                                                        className="font-semibold text-[#1B4332] dark:text-emerald-300 hover:underline"
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            visitFiltered(penerimaFilterPath(routes, 'balita'), {
+                                                                dusun_id: row.id,
+                                                            })
+                                                        }
+                                                        className="font-semibold text-[#1B4332] dark:text-emerald-300 hover:underline cursor-pointer"
                                                     >
                                                         {row.balita}
-                                                    </Link>
+                                                    </button>
                                                 </td>
                                                 <td className="px-4 py-3.5 text-right font-bold text-[#1D211F] dark:text-white tabular-nums">
                                                     {row.total}

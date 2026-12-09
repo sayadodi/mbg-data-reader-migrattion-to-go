@@ -1,4 +1,4 @@
-import { Head, Link, router, usePage } from '@inertiajs/react';
+import { Head, router, usePage } from '@inertiajs/react';
 import { AlertCircle, CheckCircle2, Download, FileSpreadsheet, FileText, ShieldAlert } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useEffect, useState } from 'react';
@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import AnimatedNumber from '../../components/portal/AnimatedNumber';
 import TableLoadingBar from '../../components/TableLoadingBar';
 import AdminLayout from '../../layouts/AdminLayout';
+import { penerimaFilterPath, submitPostDownload, visitFiltered } from '../../lib/routes';
 import type { DusunOption, SharedPageProps } from '../../types/mbg';
 
 interface KategoriOption {
@@ -47,6 +48,8 @@ export default function ExportIndex({
     totals,
 }: Props) {
     const { props } = usePage<SharedPageProps>();
+    const routes = props.routes;
+    const csrfToken = props.csrf_token || '';
     const user = props.auth?.user;
     const isPetugas = user?.role === 'petugas_dusun';
 
@@ -64,8 +67,9 @@ export default function ExportIndex({
 
     const handleDusunChange = (nextDusun: number) => {
         setDusunId(nextDusun);
-        router.get(
-            '/export',
+        if (!routes.exportFilter) return;
+        router.post(
+            routes.exportFilter,
             { dusun_id: nextDusun, kategori_id: kategoriId },
             {
                 only: ['selectedDusun', 'selectedKatID', 'validationRows', 'totals'],
@@ -78,14 +82,19 @@ export default function ExportIndex({
         );
     };
 
-    const buildQuery = (extra: Record<string, string> = {}) => {
-        const params = new URLSearchParams();
-        if (dusunId > 0) params.set('dusun_id', String(dusunId));
-        if (kategoriId > 0) params.set('kategori_id', String(kategoriId));
-        for (const [k, v] of Object.entries(extra)) {
-            params.set(k, v);
-        }
-        return params.toString();
+    const handleDownloadExcel = (format: 'template04' | 'laporan') => {
+        if (!routes.exportExcel) return;
+        submitPostDownload(
+            routes.exportExcel,
+            { dusun_id: dusunId, kategori_id: kategoriId, format },
+            csrfToken,
+            false,
+        );
+    };
+
+    const handleOpenPdf = () => {
+        if (!routes.exportPdf) return;
+        submitPostDownload(routes.exportPdf, { dusun_id: dusunId, kategori_id: kategoriId }, csrfToken, true);
     };
 
     const validPct = totals.total > 0 ? Math.round((totals.valid / totals.total) * 100) : 100;
@@ -242,12 +251,18 @@ export default function ExportIndex({
                                         <span className="text-[#A63A32] dark:text-rose-400">{row.merah} M</span>
                                     </div>
                                     {row.merah > 0 && (
-                                        <Link
-                                            href={`/penerima/${row.kode}?dusun_id=${dusunId}&status_validasi=merah`}
-                                            className="inline-block text-[11px] font-bold text-[#A63A32] dark:text-rose-400 hover:underline"
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                visitFiltered(penerimaFilterPath(routes, row.kode), {
+                                                    dusun_id: dusunId,
+                                                    status_validasi: 'merah',
+                                                })
+                                            }
+                                            className="inline-block text-[11px] font-bold text-[#A63A32] dark:text-rose-400 hover:underline cursor-pointer"
                                         >
                                             Perbaiki {row.merah} Data Merah →
-                                        </Link>
+                                        </button>
                                     )}
                                 </div>
                             ))}
@@ -281,12 +296,13 @@ export default function ExportIndex({
                                 100% utuh).
                             </p>
                         </div>
-                        <a
-                            href={`/export/excel?${buildQuery({ format: 'template04' })}`}
-                            className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-xl bg-[#1B4332] hover:bg-[#143326] dark:bg-emerald-500 dark:hover:bg-emerald-400 dark:text-[#0E1914] text-white text-xs font-bold transition-colors"
+                        <button
+                            type="button"
+                            onClick={() => handleDownloadExcel('template04')}
+                            className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-xl bg-[#1B4332] hover:bg-[#143326] dark:bg-emerald-500 dark:hover:bg-emerald-400 dark:text-[#0E1914] text-white text-xs font-bold transition-colors cursor-pointer"
                         >
                             <Download size={15} /> Unduh Excel Template-04
-                        </a>
+                        </button>
                     </div>
 
                     <div className="bg-white dark:bg-[#1A1E1C] border border-[#E4DFD3] dark:border-[#2C332F] rounded-2xl p-5 flex flex-col justify-between gap-4">
@@ -302,12 +318,13 @@ export default function ExportIndex({
                                 kolom dinamis aktif dan ringkasan total.
                             </p>
                         </div>
-                        <a
-                            href={`/export/excel?${buildQuery({ format: 'laporan' })}`}
-                            className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-xl bg-[#1D211F] dark:bg-[#2A312D] hover:opacity-90 text-white text-xs font-bold transition-opacity"
+                        <button
+                            type="button"
+                            onClick={() => handleDownloadExcel('laporan')}
+                            className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-xl bg-[#1D211F] dark:bg-[#2A312D] hover:opacity-90 text-white text-xs font-bold transition-opacity cursor-pointer"
                         >
                             <Download size={15} /> Unduh Excel Laporan
-                        </a>
+                        </button>
                     </div>
 
                     <div className="bg-white dark:bg-[#1A1E1C] border border-[#E4DFD3] dark:border-[#2C332F] rounded-2xl p-5 flex flex-col justify-between gap-4">
@@ -326,14 +343,13 @@ export default function ExportIndex({
                                 , dan blok tanda tangan kader.
                             </p>
                         </div>
-                        <a
-                            href={`/export/pdf?${buildQuery()}`}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-xl border border-[#DFD9CC] dark:border-[#2C332F] hover:border-[#1B4332] dark:hover:border-emerald-400 text-xs font-bold transition-colors"
+                        <button
+                            type="button"
+                            onClick={handleOpenPdf}
+                            className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-xl border border-[#DFD9CC] dark:border-[#2C332F] hover:border-[#1B4332] dark:hover:border-emerald-400 text-xs font-bold transition-colors cursor-pointer"
                         >
                             <FileText size={15} /> Buka Pratinjau Cetak PDF
-                        </a>
+                        </button>
                     </div>
                 </div>
             </div>

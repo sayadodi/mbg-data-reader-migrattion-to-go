@@ -59,6 +59,10 @@ const inputCls =
 
 export default function MasterIbuIndex({ items, pagination, filters, status_counts, dusuns }: Props) {
     const { props } = usePage<SharedPageProps>();
+    const routes = props.routes;
+    const baseUrl = routes.masterIbu ?? '/';
+    const filterUrl = routes.masterIbuFilter ?? baseUrl;
+    const syncUrl = routes.masterIbuSync ?? baseUrl;
     const user = props.auth?.user;
     const isPetugas = user?.role === 'petugas_dusun';
 
@@ -92,27 +96,30 @@ export default function MasterIbuIndex({ items, pagination, filters, status_coun
     const searchTextRef = useRef(searchText);
     searchTextRef.current = searchText;
 
-    const applyFilters = useCallback((patch: Partial<typeof filters & { page?: number }>) => {
-        const cur = filtersRef.current;
-        router.get(
-            '/master-ibu',
-            {
-                search: patch.search !== undefined ? patch.search : searchTextRef.current,
-                dusun_id: patch.dusun_id !== undefined ? patch.dusun_id : cur.dusun_id,
-                status: patch.status !== undefined ? patch.status : cur.status || '',
-                per_page: patch.per_page !== undefined ? patch.per_page : cur.per_page,
-                page: patch.page !== undefined ? patch.page : 1,
-            },
-            {
-                only: ['items', 'pagination', 'filters', 'status_counts'],
-                preserveState: true,
-                preserveScroll: true,
-                replace: true,
-                onStart: () => setIsFiltering(true),
-                onFinish: () => setIsFiltering(false),
-            },
-        );
-    }, []);
+    const applyFilters = useCallback(
+        (patch: Partial<typeof filters & { page?: number }>) => {
+            const cur = filtersRef.current;
+            router.post(
+                filterUrl,
+                {
+                    search: patch.search !== undefined ? patch.search : searchTextRef.current,
+                    dusun_id: patch.dusun_id !== undefined ? patch.dusun_id : cur.dusun_id,
+                    status: patch.status !== undefined ? patch.status : cur.status || '',
+                    per_page: patch.per_page !== undefined ? patch.per_page : cur.per_page,
+                    page: patch.page !== undefined ? patch.page : 1,
+                },
+                {
+                    only: ['items', 'pagination', 'filters', 'status_counts'],
+                    preserveState: true,
+                    preserveScroll: true,
+                    replace: true,
+                    onStart: () => setIsFiltering(true),
+                    onFinish: () => setIsFiltering(false),
+                },
+            );
+        },
+        [filterUrl],
+    );
 
     const resetAllFilters = () => {
         setSearchText('');
@@ -150,7 +157,7 @@ export default function MasterIbuIndex({ items, pagination, filters, status_coun
 
     const handleSync = () => {
         setSyncing(true);
-        router.post('/master-ibu/sync', {}, { onFinish: () => setSyncing(false) });
+        router.post(syncUrl, {}, { onFinish: () => setSyncing(false) });
     };
 
     const openCreate = () => {
@@ -180,12 +187,12 @@ export default function MasterIbuIndex({ items, pagination, filters, status_coun
     const submit = (e: FormEvent) => {
         e.preventDefault();
         if (editing) {
-            form.put(`/master-ibu/${editing.id}`, {
+            form.put(`${baseUrl}/${editing.id}`, {
                 preserveScroll: true,
                 onSuccess: () => setDrawerOpen(false),
             });
         } else {
-            form.post('/master-ibu', {
+            form.post(baseUrl, {
                 preserveScroll: true,
                 onSuccess: () => setDrawerOpen(false),
             });
@@ -199,7 +206,7 @@ export default function MasterIbuIndex({ items, pagination, filters, status_coun
     const confirmDelete = () => {
         if (!deleteTarget) return;
         setDeleting(true);
-        router.delete(`/master-ibu/${deleteTarget.id}`, {
+        router.delete(`${baseUrl}/${deleteTarget.id}`, {
             preserveScroll: true,
             onFinish: () => {
                 setDeleting(false);

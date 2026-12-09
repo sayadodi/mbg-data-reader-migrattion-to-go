@@ -3,10 +3,12 @@ package feature_test
 import (
 	"testing"
 
+	"go.laravel.com/config"
 	"go.laravel.com/date"
 	"go.laravel.com/model"
 
 	"app/database/factories"
+	"app/mbg"
 	"app/models"
 	"app/tests"
 )
@@ -20,13 +22,17 @@ func TestPortalPagesAndVerifyNIK(t *testing.T) {
 	res.AssertSee(`href="/favicon-64x64.png?v=2"`)
 	res.AssertSee(`href="/favicon-32x32.png?v=2"`)
 
+	paths := mbg.Paths(config.From(client.Context()))
 	client.Get("/cakupan").AssertOK().AssertInertia("Portal/Cakupan")
 	client.Get("/panduan").AssertOK().AssertInertia("Portal/Panduan")
-	client.Get("/login").AssertOK().AssertInertia("Auth/Login")
+	client.Get(paths.Login).AssertOK().AssertInertia("Auth/Login")
+
+	// Predictable login paths return 404 to scanners
+	client.Get("/login").AssertNotFound()
+	client.Get("/petugas/login").AssertNotFound()
 
 	client.Get("/cek").AssertRedirect("/")
 	client.Get("/portal").AssertRedirect("/")
-	client.Get("/petugas/login").AssertRedirect("/login")
 
 	// Honeypot must return 422
 	client.PostJSON("/api/verifikasi-nik", map[string]any{

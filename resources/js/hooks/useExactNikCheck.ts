@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 
+import { postJsonFetch, useAppRoutes } from '../lib/routes';
 import { isDigits16, stripNik } from '../lib/validation';
 
 export interface ExactMasterIbuHit {
@@ -33,9 +34,11 @@ export interface ExactNikCheckState {
  * Fires only when a full 16-digit NIK is entered (and differs from skipNik when editing).
  */
 export function useExactNikCheck(nik: string, enabled: boolean, skipNik?: string | null): ExactNikCheckState {
+    const routes = useAppRoutes();
+    const searchUrl = routes.masterIbuSearch;
     const clean = stripNik(nik);
     const skipClean = skipNik ? stripNik(skipNik) : '';
-    const shouldCheck = enabled && isDigits16(clean) && clean !== skipClean;
+    const shouldCheck = Boolean(searchUrl) && enabled && isDigits16(clean) && clean !== skipClean;
 
     const [state, setState] = useState<ExactNikCheckState>({
         checking: false,
@@ -65,10 +68,7 @@ export function useExactNikCheck(nik: string, enabled: boolean, skipNik?: string
 
         const timer = window.setTimeout(async () => {
             try {
-                const res = await fetch(`/master-ibu/search?q=${encodeURIComponent(clean)}&exact_nik=1`, {
-                    headers: { Accept: 'application/json' },
-                    signal: controller.signal,
-                });
+                const res = await postJsonFetch(searchUrl!, { q: clean, exact_nik: '1' }, controller.signal);
                 if (!res.ok) {
                     setState({ checking: false, checkedNik: clean, masterIbu: null, activeRecipient: null });
                     return;
@@ -94,7 +94,7 @@ export function useExactNikCheck(nik: string, enabled: boolean, skipNik?: string
             window.clearTimeout(timer);
             controller.abort();
         };
-    }, [clean, shouldCheck]);
+    }, [clean, shouldCheck, searchUrl]);
 
     return state;
 }

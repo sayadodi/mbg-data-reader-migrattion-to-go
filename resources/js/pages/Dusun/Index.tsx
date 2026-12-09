@@ -5,6 +5,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 
 import ConfirmDialog from '../../components/ConfirmDialog';
 import AdminLayout from '../../layouts/AdminLayout';
+import { useAppRoutes } from '../../lib/routes';
 import type { DusunOption } from '../../types/mbg';
 
 interface Props {
@@ -12,6 +13,8 @@ interface Props {
 }
 
 export default function DusunIndex({ dusuns }: Props) {
+    const routes = useAppRoutes();
+    const dusunBase = routes.dusun ?? '/';
     const [modalOpen, setModalOpen] = useState(false);
     const [editing, setEditing] = useState<DusunOption | null>(null);
     const [deleteTarget, setDeleteTarget] = useState<DusunOption | null>(null);
@@ -48,9 +51,9 @@ export default function DusunIndex({ dusuns }: Props) {
     const submit = (e: FormEvent) => {
         e.preventDefault();
         if (editing) {
-            form.put(`/dusun/${editing.id}`, { onSuccess: () => setModalOpen(false) });
+            form.put(`${dusunBase}/${editing.id}`, { onSuccess: () => setModalOpen(false) });
         } else {
-            form.post('/dusun', { onSuccess: () => setModalOpen(false) });
+            form.post(dusunBase, { onSuccess: () => setModalOpen(false) });
         }
     };
 
@@ -61,7 +64,7 @@ export default function DusunIndex({ dusuns }: Props) {
     const confirmDelete = () => {
         if (!deleteTarget) return;
         setDeleting(true);
-        router.delete(`/dusun/${deleteTarget.id}`, {
+        router.delete(`${dusunBase}/${deleteTarget.id}`, {
             preserveScroll: true,
             onFinish: () => {
                 setDeleting(false);

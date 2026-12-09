@@ -11,18 +11,24 @@ import (
 	"testing"
 
 	"github.com/xuri/excelize/v2"
+	"go.laravel.com/config"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
+	"go.laravel.com/hash"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 	"go.laravel.com/webtest"
 
 	"app/database/factories"
+	"app/mbg"
 	"app/models"
 	"app/services"
 	"app/tests"
-	"go.laravel.com/hash"
 )
+
+func testPaths(c *laraveltest.Client) mbg.RoutePaths {
+	return mbg.Paths(config.From(c.Context()))
+}
 
 func strPtr(s string) *string { return &s }
 
@@ -139,10 +145,11 @@ func Test2_AturanInputKetatDanValidasi(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	paths := testPaths(client)
 	authed := client.ActingAs(&admin)
 
 	// Reject gender L on bumil (422 JSON)
-	authed.PostJSON("/penerima/bumil", map[string]any{
+	authed.PostJSON(paths.PenerimaURL(models.KategoriBumil), map[string]any{
 		"dusun_id":      dusun.ID,
 		"nik":           "3513121205950001",
 		"nama":          "BUDI SALAH",
@@ -151,7 +158,7 @@ func Test2_AturanInputKetatDanValidasi(t *testing.T) {
 	}).AssertUnprocessable()
 
 	// Reject future tanggal_lahir & negative lila
-	authed.PostJSON("/penerima/bumil", map[string]any{
+	authed.PostJSON(paths.PenerimaURL(models.KategoriBumil), map[string]any{
 		"dusun_id":      dusun.ID,
 		"nik":           "3513125205950003",
 		"nama":          "IBU MASA DEPAN",
@@ -161,7 +168,7 @@ func Test2_AturanInputKetatDanValidasi(t *testing.T) {
 	}).AssertUnprocessable()
 
 	// Reject nik_anak == nik and tanggal_lahir_anak <= tanggal_lahir on busui
-	authed.PostJSON("/penerima/busui", map[string]any{
+	authed.PostJSON(paths.PenerimaURL(models.KategoriBusui), map[string]any{
 		"dusun_id":           dusun.ID,
 		"nik":                "3513125205950004",
 		"nama":               "IBU BUSUI",
@@ -172,7 +179,7 @@ func Test2_AturanInputKetatDanValidasi(t *testing.T) {
 	}).AssertUnprocessable()
 
 	// Reject missing mandatory dynamic column and invalid select option
-	authed.PostJSON("/penerima/bumil", map[string]any{
+	authed.PostJSON(paths.PenerimaURL(models.KategoriBumil), map[string]any{
 		"dusun_id":      dusun.ID,
 		"nik":           "3513125205950005",
 		"nama":          "IBU TANPA KOLOM",
@@ -182,7 +189,7 @@ func Test2_AturanInputKetatDanValidasi(t *testing.T) {
 	}).AssertUnprocessable()
 
 	// Valid creation passes when mandatory dynamic column is valid
-	authed.PostJSON("/penerima/bumil", map[string]any{
+	authed.PostJSON(paths.PenerimaURL(models.KategoriBumil), map[string]any{
 		"dusun_id":      dusun.ID,
 		"nik":           "3513125205950005",
 		"nama":          "IBU LENGKAP",
@@ -199,12 +206,13 @@ func Test3_SiklusHidupDanMasterIbu(t *testing.T) {
 	client := tests.New(t)
 	ctx := client.Context()
 
+	paths := testPaths(client)
 	dusun := client.Create(factories.Dusun)
 	admin := client.Create(factories.User.State(factories.SuperAdmin))
 	authed := client.ActingAs(&admin)
 
 	// 1. Create Bumil -> auto-syncs master_ibu
-	authed.PostJSON("/penerima/bumil", map[string]any{
+	authed.PostJSON(paths.PenerimaURL(models.KategoriBumil), map[string]any{
 		"dusun_id":      dusun.ID,
 		"nik":           "3513125205950011",
 		"nama":          "Siti Mulyani",
@@ -215,38 +223,43 @@ func Test3_SiklusHidupDanMasterIbu(t *testing.T) {
 
 	client.AssertDatabaseHas("master_ibu", db.Values{"nik": "3513125205950011", "nama": "SITI MULYANI"})
 
-	// Check /master-ibu/search?context=main shows [Aktif: Ibu Hamil]
-	authed.GetJSON("/master-ibu/search?q=Mulyani&context=main").AssertOK().
-		AssertSee("[Aktif: Ibu Hamil]")
+	// Check POST master-ibu search with context=main shows [Aktif: Ibu Hamil]
+	authed.PostJSON(paths.MasterIbuSearch, map[string]any{
+		"q":       "Mulyani",
+		"context": "main",
+	}).AssertOK().AssertSee("[Aktif: Ibu Hamil]")
 
 	p, err := model.Query[models.Penerima]().WhereEq("nik", "3513125205950011").First(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	// 2. Move bumil -> busui succeeds & Master Ibu exposes active_detail relation
-	authed.PatchJSON("/penerima/bumil/"+strconvInt64(p.ID)+"/pindah", map[string]any{
+	// 2. Move bumil -> busui succeeds & Master Ibu exposes active_detail relation via session filter
+	authed.PatchJSON(paths.PenerimaURL(models.KategoriBumil)+"/"+strconvInt64(p.ID)+"/m", map[string]any{
 		"target_kategori": "busui",
-	}).AssertRedirect("/penerima/busui")
+	}).AssertRedirect(paths.PenerimaURL(models.KategoriBusui))
 
-	authed.Get("/master-ibu?search=3513125205950011").AssertOK().
+	authed.PostJSON(paths.MasterIbuFilter, map[string]any{
+		"search": "3513125205950011",
+	}).AssertRedirect(paths.MasterIbu)
+	authed.Get(paths.MasterIbu).AssertOK().
 		AssertInertia("MasterIbu/Index").
 		AssertSee("active_detail").
 		AssertSee("Ibu Menyusui")
 
 	// 3. Backward move busui -> bumil rejected 422
-	authed.PatchJSON("/penerima/busui/"+strconvInt64(p.ID)+"/pindah", map[string]any{
+	authed.PatchJSON(paths.PenerimaURL(models.KategoriBusui)+"/"+strconvInt64(p.ID)+"/m", map[string]any{
 		"target_kategori": "bumil",
 	}).AssertUnprocessable()
 
 	// 4. Move busui -> balita swaps child to primary & mother to nama_ibu/nik_ibu
-	authed.PatchJSON("/penerima/busui/"+strconvInt64(p.ID)+"/pindah", map[string]any{
+	authed.PatchJSON(paths.PenerimaURL(models.KategoriBusui)+"/"+strconvInt64(p.ID)+"/m", map[string]any{
 		"target_kategori":    "balita",
 		"nama_anak":          "Ahmad Balita",
 		"nik_anak":           "3513121506230077",
 		"tanggal_lahir_anak": "2023-06-15",
 		"jenis_kelamin_anak": "L",
-	}).AssertRedirect("/penerima/balita")
+	}).AssertRedirect(paths.PenerimaURL(models.KategoriBalita))
 
 	swapped, err := model.Find[models.Penerima](ctx, p.ID)
 	if err != nil {
@@ -261,17 +274,21 @@ func Test3_SiklusHidupDanMasterIbu(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	authed.WithHeader("Referer", "/master-ibu").PutJSON("/master-ibu/"+strconvInt64(mi.ID), map[string]any{
+	authed.WithHeader("Referer", paths.MasterIbu).PutJSON(paths.MasterIbu+"/"+strconvInt64(mi.ID), map[string]any{
 		"dusun_id":      dusun.ID,
 		"nik":           "3513125205950011",
 		"nama":          "Siti Mulyani Baru",
 		"tanggal_lahir": "1995-05-12",
-	}).AssertRedirect("/master-ibu")
+	}).AssertRedirect(paths.MasterIbu)
 
 	client.AssertDatabaseHas("penerima", db.Values{"id": p.ID, "nama_ibu": "SITI MULYANI BARU"})
 
-	// 6. Master Ibu relation payload exposes linked child in Balita & status=anak filter works
-	authed.Get("/master-ibu?search=3513125205950011&status=anak").AssertOK().
+	// 6. Master Ibu relation payload exposes linked child in Balita & status=anak session filter works
+	authed.PostJSON(paths.MasterIbuFilter, map[string]any{
+		"search": "3513125205950011",
+		"status": "anak",
+	}).AssertRedirect(paths.MasterIbu)
+	authed.Get(paths.MasterIbu).AssertOK().
 		AssertInertia("MasterIbu/Index").
 		AssertSee("AHMAD BALITA").
 		AssertSee("balita").
@@ -300,20 +317,22 @@ func Test4_RBACDanIsolasiDusun(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	paths := testPaths(client)
 	pa := client.ActingAs(&petugasA)
 
 	// 403 on Super Admin routes
-	pa.Get("/dusun").AssertForbidden()
-	pa.Get("/kolom").AssertForbidden()
-	pa.Get("/pengaturan").AssertForbidden()
+	pa.Get(paths.Dusun).AssertForbidden()
+	pa.Get(paths.Kolom).AssertForbidden()
+	pa.Get(paths.Pengaturan).AssertForbidden()
 
 	// Cannot delete dusun B record via single delete or bulk delete
-	pa.Delete("/penerima/bumil/" + strconvInt64(pB.ID)).AssertForbidden()
-	pa.WithHeader("Referer", "/penerima/bumil").DeleteJSON("/penerima/bumil", map[string]any{
+	bumilURL := paths.PenerimaURL(models.KategoriBumil)
+	pa.Delete(bumilURL + "/" + strconvInt64(pB.ID)).AssertForbidden()
+	pa.WithHeader("Referer", bumilURL).DeleteJSON(bumilURL, map[string]any{
 		"mode":         "all",
 		"dusun_id":     dusunB.ID,
 		"confirm_text": "HAPUS",
-	}).AssertRedirect("/penerima/bumil")
+	}).AssertRedirect(bumilURL)
 
 	// Dusun B record must still exist!
 	client.AssertDatabaseHas("penerima", db.Values{"id": pB.ID})
@@ -357,10 +376,14 @@ func Test5_Template04LaporanImportDanPDF(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	paths := testPaths(client)
 	authed := client.ActingAs(&admin)
 
-	// 1. Export template-04 ZIP check
-	expRes := authed.Get("/export/excel?dusun_id=" + strconvInt64(dusun.ID)).AssertOK()
+	// 1. Export template-04 ZIP check (via POST body, zero query string)
+	expRes := authed.PostJSON(paths.ExportExcel, map[string]any{
+		"dusun_id": dusun.ID,
+		"format":   "template04",
+	}).AssertOK()
 	xlsxBytes := []byte(expRes.Body)
 
 	zr, err := zip.NewReader(bytes.NewReader(xlsxBytes), int64(len(xlsxBytes)))
@@ -401,39 +424,44 @@ func Test5_Template04LaporanImportDanPDF(t *testing.T) {
 	client.AssertDatabaseHas("penerima", db.Values{"nik": "3513125205950055", "nama": "FATIMAH EXPORT"})
 
 	// 3. Export Excel Laporan Multi-Sheet & Category Import Template
-	lapRes := authed.Get("/export/excel?dusun_id=" + strconvInt64(dusun.ID) + "&format=laporan").AssertOK()
+	lapRes := authed.PostJSON(paths.ExportExcel, map[string]any{
+		"dusun_id": dusun.ID,
+		"format":   "laporan",
+	}).AssertOK()
 	if _, err := excelize.OpenReader(bytes.NewReader([]byte(lapRes.Body))); err != nil {
 		t.Fatalf("laporan xlsx invalid: %v", err)
 	}
 
-	tplRes := authed.Get("/penerima/bumil/template").AssertOK()
+	tplRes := authed.Get(paths.PenerimaTemplateURL(models.KategoriBumil)).AssertOK()
 	if _, err := excelize.OpenReader(bytes.NewReader([]byte(tplRes.Body))); err != nil {
 		t.Fatalf("template xlsx invalid: %v", err)
 	}
 
-	// 4. Export PDF A4 Landscape
-	authed.Get("/export/pdf?dusun_id=" + strconvInt64(dusun.ID)).AssertOK().
+	// 4. Export PDF A4 Landscape (via POST body)
+	authed.PostJSON(paths.ExportPDF, map[string]any{
+		"dusun_id": dusun.ID,
+	}).AssertOK().
 		AssertSee("Posyandu Desa Alastengah").
 		AssertSee("FATIMAH EXPORT")
 
-	// 5. Dedicated /import page, blank template-04 download, and real multipart POST /import
-	authed.Get("/import").AssertOK().AssertSee("Import/Index")
+	// 5. Dedicated import page, blank template-04 download, and real multipart POST import
+	authed.Get(paths.Import).AssertOK().AssertSee("Import/Index")
 
-	blankTpl := authed.Get("/import/template-04").AssertOK()
+	blankTpl := authed.Get(paths.ImportTemplate04).AssertOK()
 	if _, err := zip.NewReader(bytes.NewReader([]byte(blankTpl.Body)), int64(len(blankTpl.Body))); err != nil {
-		t.Fatalf("/import/template-04 did not produce valid ZIP/XLSX: %v", err)
+		t.Fatalf("import template-04 did not produce valid ZIP/XLSX: %v", err)
 	}
 
 	if _, err := db.Exec(ctx, "delete from penerima where nik = ?", "3513125205950055"); err != nil {
 		t.Fatal(err)
 	}
-	authed.Upload("/import", url.Values{
+	authed.Upload(paths.Import, url.Values{
 		"dusun_id": {strconvInt64(dusun.ID)},
 	}, webtest.File{
 		Field:   "file",
 		Name:    "posyandu-template04.xlsx",
 		Content: xlsxBytes,
-	}).AssertRedirect("/import?dusun_id=" + strconvInt64(dusun.ID))
+	}).AssertRedirect(paths.Import)
 	client.AssertDatabaseHas("penerima", db.Values{"nik": "3513125205950055", "nama": "FATIMAH EXPORT"})
 }
 
@@ -445,44 +473,45 @@ func Test6_DeveloperIsolationMaintenance503TelegramDanBackup(t *testing.T) {
 	}))
 	ctx := client.Context()
 
+	paths := testPaths(client)
 	admin := client.Create(factories.User.State(factories.SuperAdmin))
 	dev := client.Create(factories.User.State(factories.Developer))
 
-	// Non-developer gets 404 stealth on /dev/monitor and cannot see/edit/delete developer in /pengaturan
+	// Non-developer gets 404 stealth on DevMonitor and cannot see/edit/delete developer in Pengaturan
 	admClient := client.ActingAs(&admin)
-	admClient.Get("/dev/monitor").AssertNotFound()
-	admClient.Get("/pengaturan").AssertOK().AssertDontSee(dev.Email)
-	admClient.PutJSON("/pengaturan/users/"+strconvInt64(dev.ID), map[string]any{
+	admClient.Get(paths.DevMonitor).AssertNotFound()
+	admClient.Get(paths.Pengaturan).AssertOK().AssertDontSee(dev.Email)
+	admClient.PutJSON(paths.PengaturanUsers+"/"+strconvInt64(dev.ID), map[string]any{
 		"name":  "Hack",
 		"email": dev.Email,
 		"role":  "super_admin",
 	}).AssertNotFound()
-	admClient.Delete("/pengaturan/users/" + strconvInt64(dev.ID)).AssertNotFound()
+	admClient.Delete(paths.PengaturanUsers + "/" + strconvInt64(dev.ID)).AssertNotFound()
 
-	// Developer default Monitor-Only redirects from /dashboard -> /dev/monitor & has nil sidebarCounts
+	// Developer default Monitor-Only redirects from dashboard -> devMonitor & has nil sidebarCounts
 	devClient := client.ActingAs(&dev)
-	devClient.Get("/dashboard").AssertRedirect("/dev/monitor")
-	devClient.Get("/dev/monitor").AssertOK().AssertInertia("Dev/Monitor")
+	devClient.Get(paths.Dashboard).AssertRedirect(paths.DevMonitor)
+	devClient.Get(paths.DevMonitor).AssertOK().AssertInertia("Dev/Monitor")
 
-	// Toggle Full Access ON -> can access /dashboard; toggle OFF -> blocked again
-	devClient.Post("/dev/monitor/toggle-access", nil).AssertRedirect("/dashboard")
-	devClient.Get("/dashboard").AssertOK().AssertInertia("Dashboard/Index")
-	devClient.Post("/dev/monitor/toggle-access", nil).AssertRedirect("/dev/monitor")
-	devClient.Get("/dashboard").AssertRedirect("/dev/monitor")
+	// Toggle Full Access ON -> can access dashboard; toggle OFF -> blocked again
+	devClient.Post(paths.DevToggleAccess, nil).AssertRedirect(paths.Dashboard)
+	devClient.Get(paths.Dashboard).AssertOK().AssertInertia("Dashboard/Index")
+	devClient.Post(paths.DevToggleAccess, nil).AssertRedirect(paths.DevMonitor)
+	devClient.Get(paths.Dashboard).AssertRedirect(paths.DevMonitor)
 
 	// Activate HTTP 503 Maintenance
-	devClient.WithHeader("Referer", "/dev/monitor").PostJSON("/dev/monitor/maintenance", map[string]any{
+	devClient.WithHeader("Referer", paths.DevMonitor).PostJSON(paths.DevMaintenance, map[string]any{
 		"enabled": true,
 		"message": "Pemeliharaan uji coba",
 		"eta":     "5 menit",
-	}).AssertRedirect("/dev/monitor")
+	}).AssertRedirect(paths.DevMonitor)
 
-	// Guest, API, and Super Admin get 503; /login and Developer stay accessible
+	// Guest, API, and Super Admin get 503; login and Developer stay accessible
 	client.Get("/").AssertStatus(http.StatusServiceUnavailable)
 	client.PostJSON("/api/verifikasi-nik", map[string]any{"nik": "3513125205950001"}).AssertStatus(http.StatusServiceUnavailable)
-	admClient.Get("/dashboard").AssertStatus(http.StatusServiceUnavailable)
-	client.Get("/login").AssertOK()
-	devClient.Get("/dev/monitor").AssertOK()
+	admClient.Get(paths.Dashboard).AssertStatus(http.StatusServiceUnavailable)
+	client.Get(paths.Login).AssertOK()
+	devClient.Get(paths.DevMonitor).AssertOK()
 
 	// Telegram webhook rejects invalid secret with 403
 	client.WithHeader("X-Telegram-Bot-Api-Secret-Token", "salah").
@@ -540,11 +569,12 @@ func Test7_KompatibilitasDataLegacyTimestampNull(t *testing.T) {
 	}
 
 	// Must render cleanly without nil pointer panic
+	paths := testPaths(client)
 	client.Get("/cakupan").AssertOK().AssertSee("Dusun Legacy Null")
 	authed := client.ActingAs(&admin)
-	authed.Get("/dashboard").AssertOK()
-	authed.Get("/penerima/bumil").AssertOK().AssertSee("IBU LEGACY NULL")
-	authed.Get("/master-ibu").AssertOK().AssertSee("IBU LEGACY NULL")
+	authed.Get(paths.Dashboard).AssertOK()
+	authed.Get(paths.PenerimaURL(models.KategoriBumil)).AssertOK().AssertSee("IBU LEGACY NULL")
+	authed.Get(paths.MasterIbu).AssertOK().AssertSee("IBU LEGACY NULL")
 }
 
 func Test8_KeamananLintasDusunImporDanProteksiData(t *testing.T) {
@@ -579,9 +609,13 @@ func Test8_KeamananLintasDusunImporDanProteksiData(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	paths := testPaths(client)
 	petugasA := client.Create(factories.User.State(factories.PetugasDusun(dusunA.ID)))
 	petugasClient := client.ActingAs(&petugasA)
-	petugasClient.Get("/master-ibu/search?q=3513125004940077&exact_nik=1").
+	petugasClient.PostJSON(paths.MasterIbuSearch, map[string]any{
+		"q":         "3513125004940077",
+		"exact_nik": "1",
+	}).
 		AssertOK().
 		AssertDontSee("RAHASIA DUSUN LAIN").
 		AssertDontSee("1994-04-10").
@@ -662,13 +696,13 @@ func Test8_KeamananLintasDusunImporDanProteksiData(t *testing.T) {
 	}
 	adminClient := client.ActingAs(&admin)
 
-	adminClient.PutJSON("/pengaturan/password", map[string]any{
+	adminClient.PutJSON(paths.PengaturanPassword, map[string]any{
 		"current_password":      "Rahasia123!",
 		"password":              "BaruRahasia456!",
 		"password_confirmation": "",
 	}).AssertStatus(http.StatusUnprocessableEntity)
 
-	adminClient.PutJSON("/pengaturan/users/"+strconvInt64(admin.ID), map[string]any{
+	adminClient.PutJSON(paths.PengaturanUsers+"/"+strconvInt64(admin.ID), map[string]any{
 		"name":     admin.Name,
 		"email":    admin.Email,
 		"role":     models.RolePetugasDusun,
@@ -684,11 +718,89 @@ func Test8_KeamananLintasDusunImporDanProteksiData(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	adminClient.WithoutRedirects().Delete("/dusun/" + strconvInt64(dusunOnlyMaster.ID)).AssertStatus(http.StatusFound)
+	adminClient.WithoutRedirects().Delete(paths.Dusun + "/" + strconvInt64(dusunOnlyMaster.ID)).AssertStatus(http.StatusFound)
 	stillExists, err := model.Query[models.Dusun]().WhereEq("id", dusunOnlyMaster.ID).Exists(ctx)
 	if err != nil || !stillExists {
 		t.Fatalf("expected dusun with master_ibu to be protected from deletion, exists=%v err=%v", stillExists, err)
 	}
+}
+
+func Test9_OpaqueRoutesDanFilterTanpaQueryURL(t *testing.T) {
+	client := tests.New(t)
+	ctx := client.Context()
+	paths := testPaths(client)
+
+	// 1. All legacy predictable admin & login routes must return 404
+	for _, legacy := range []string{
+		"/login",
+		"/petugas/login",
+		"/dashboard",
+		"/penerima/bumil",
+		"/penerima/busui",
+		"/master-ibu",
+		"/dusun",
+		"/kolom",
+		"/pengaturan",
+		"/import",
+		"/export",
+		"/dev/monitor",
+	} {
+		client.Get(legacy).AssertNotFound()
+	}
+
+	// 2. Guest portal response ONLY reveals routes.login, never admin/dev URLs
+	guestPortal := client.Get("/").AssertOK()
+	guestPortal.AssertSee(paths.Login).
+		AssertDontSee(paths.Dashboard).
+		AssertDontSee(paths.DevMonitor).
+		AssertDontSee(paths.MasterIbu)
+
+	// 3. Regular admin never sees devMonitor route in shared props
+	dusun := client.Create(factories.Dusun)
+	admin := client.Create(factories.User.State(factories.SuperAdmin))
+	bumilKat, _ := models.FindKategoriByKode(ctx, models.KategoriBumil)
+	dob, _ := date.Parse("1995-05-12")
+	for _, row := range []struct{ nik, nama string }{
+		{"3513125205950101", "ARINI PERTAMA"},
+		{"3513125205950102", "BUDIATI KEDUA"},
+	} {
+		if err := model.Create(ctx, &models.Penerima{
+			DusunID:      dusun.ID,
+			KategoriID:   bumilKat.ID,
+			NIK:          row.nik,
+			Nama:         row.nama,
+			TanggalLahir: dob,
+			JenisKelamin: "P",
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	admClient := client.ActingAs(&admin)
+	admClient.Get(paths.PenerimaBase + "/bumil").AssertNotFound()
+	admClient.Get(paths.Dashboard).AssertOK().
+		AssertSee(paths.MasterIbu).
+		AssertDontSee(paths.DevMonitor)
+
+	// 4. Session-backed POST filter works cleanly with zero query string in redirect URL
+	bumilURL := paths.PenerimaURL(models.KategoriBumil)
+	bumilFilterURL := paths.PenerimaFilterURL(models.KategoriBumil)
+	admClient.PostJSON(bumilFilterURL, map[string]any{
+		"search": "ARINI",
+	}).AssertRedirect(bumilURL)
+
+	admClient.Get(bumilURL).AssertOK().
+		AssertSee("ARINI PERTAMA").
+		AssertDontSee("BUDIATI KEDUA")
+
+	// 5. Reset filter clears session filter cleanly
+	admClient.PostJSON(bumilFilterURL, map[string]any{
+		"reset": true,
+	}).AssertRedirect(bumilURL)
+
+	admClient.Get(bumilURL).AssertOK().
+		AssertSee("ARINI PERTAMA").
+		AssertSee("BUDIATI KEDUA")
 }
 
 func strconvInt64(n int64) string {

@@ -106,7 +106,7 @@ func (CheckMaintenance) Handle(r *web.Request, next web.Next) *web.Response {
 		return next(r)
 	}
 
-	if isMaintenanceBypassPath(r.URL.Path) {
+	if isMaintenanceBypassPath(r, r.URL.Path) {
 		return next(r)
 	}
 
@@ -140,9 +140,10 @@ func (CheckMaintenance) Handle(r *web.Request, next web.Next) *web.Response {
 	return res
 }
 
-func isMaintenanceBypassPath(path string) bool {
-	if path == "/login" || path == "/logout" || path == "/session/keep-alive" || path == "/up" ||
-		path == "/api/telegram/backup-webhook" || path == "/dev" || strings.HasPrefix(path, "/dev/") {
+func isMaintenanceBypassPath(r *web.Request, path string) bool {
+	p := PathsFrom(r)
+	if path == p.Login || path == p.Logout || path == p.KeepAlive || path == "/up" ||
+		path == "/api/telegram/backup-webhook" || path == p.DevMonitor || strings.HasPrefix(path, p.DevMonitor+"/") {
 		return true
 	}
 	return false
@@ -166,12 +167,13 @@ func (RequireDeveloper) Handle(r *web.Request, next web.Next) *web.Response {
 type RequirePosyanduAccess struct{}
 
 func (RequirePosyanduAccess) Handle(r *web.Request, next web.Next) *web.Response {
+	p := PathsFrom(r)
 	user := models.CurrentUser(r)
 	if user == nil {
-		return web.Redirect("/login")
+		return web.Redirect(p.Login)
 	}
 	if user.IsDeveloper() && !IsDevFullAccess(r) {
-		return web.Redirect("/dev/monitor")
+		return web.Redirect(p.DevMonitor)
 	}
 	return next(r)
 }
@@ -179,9 +181,10 @@ func (RequirePosyanduAccess) Handle(r *web.Request, next web.Next) *web.Response
 type RequireSuperAdmin struct{}
 
 func (RequireSuperAdmin) Handle(r *web.Request, next web.Next) *web.Response {
+	p := PathsFrom(r)
 	user := models.CurrentUser(r)
 	if user == nil {
-		return web.Redirect("/login")
+		return web.Redirect(p.Login)
 	}
 	if !CanManageVillage(r) {
 		return web.Abort(http.StatusForbidden)

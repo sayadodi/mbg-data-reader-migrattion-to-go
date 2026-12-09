@@ -24,6 +24,7 @@ import {
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
+import { penerimaFilterPath, postJsonFetch, useAppRoutes, visitFiltered } from '../lib/routes';
 import { formatNikGroups } from '../lib/validation';
 import type { AuthUser, SidebarCounts } from '../types/mbg';
 
@@ -74,9 +75,11 @@ export default function CommandPalette({ open, onClose, user, counts, theme, onT
         return () => window.clearTimeout(t);
     }, [open]);
 
-    // Live debounced search on /master-ibu/search for operational users
+    // Live debounced POST search (keeps NIK out of URLs & access logs)
+    const routes = useAppRoutes();
     useEffect(() => {
-        if (!open || isMonitorOnlyDev) return;
+        if (!open || isMonitorOnlyDev || !routes.masterIbuSearch) return;
+        const searchUrl = routes.masterIbuSearch;
         const trimmed = query.trim();
         if (trimmed.length < 2) {
             setMotherHits([]);
@@ -87,10 +90,7 @@ export default function CommandPalette({ open, onClose, user, counts, theme, onT
         setSearchingMothers(true);
         const timer = window.setTimeout(async () => {
             try {
-                const res = await fetch(`/master-ibu/search?q=${encodeURIComponent(trimmed)}&context=main`, {
-                    headers: { Accept: 'application/json' },
-                    signal: controller.signal,
-                });
+                const res = await postJsonFetch(searchUrl, { q: trimmed, context: 'main' }, controller.signal);
                 if (!res.ok) return;
                 const data = (await res.json()) as { results?: MasterIbuHit[] };
                 setMotherHits((data.results || []).slice(0, 5));
@@ -107,17 +107,24 @@ export default function CommandPalette({ open, onClose, user, counts, theme, onT
             window.clearTimeout(timer);
             controller.abort();
         };
-    }, [open, query, isMonitorOnlyDev]);
+    }, [open, query, isMonitorOnlyDev, routes.masterIbuSearch]);
 
-    const go = (url: string) => {
+    const go = (url?: string) => {
+        if (!url) return;
         onClose();
         router.visit(url);
+    };
+
+    const goFiltered = (filterUrl: string | undefined, payload: Record<string, string | number | boolean>) => {
+        if (!filterUrl) return;
+        onClose();
+        visitFiltered(filterUrl, payload);
     };
 
     const baseItems = useMemo<PaletteItem[]>(() => {
         const list: PaletteItem[] = [];
 
-        if (user?.role === 'developer') {
+        if (user?.role === 'developer' && routes.devMonitor) {
             list.push({
                 id: 'dev-monitor',
                 group: 'Developer',
@@ -125,7 +132,7 @@ export default function CommandPalette({ open, onClose, user, counts, theme, onT
                 hint: 'Kesehatan server, backup, mode pemeliharaan',
                 keywords: 'dev monitor backup maintenance telegram log',
                 icon: Activity,
-                run: () => go('/dev/monitor'),
+                run: () => go(routes.devMonitor),
             });
         }
 
@@ -138,7 +145,7 @@ export default function CommandPalette({ open, onClose, user, counts, theme, onT
                     hint: 'Ringkasan posyandu & peringatan validasi',
                     keywords: 'home beranda ringkasan statistik',
                     icon: LayoutDashboard,
-                    run: () => go('/dashboard'),
+                    run: () => go(routes.dashboard),
                 },
                 {
                     id: 'bumil',
@@ -147,7 +154,7 @@ export default function CommandPalette({ open, onClose, user, counts, theme, onT
                     hint: counts ? `${counts.bumil} data` : 'Tahap 1',
                     keywords: 'bumil hamil hpht lila',
                     icon: HeartPulse,
-                    run: () => go('/penerima/bumil'),
+                    run: () => goFiltered(penerimaFilterPath(routes, 'bumil'), { reset: true }),
                 },
                 {
                     id: 'busui',
@@ -156,7 +163,7 @@ export default function CommandPalette({ open, onClose, user, counts, theme, onT
                     hint: counts ? `${counts.busui} data` : 'Tahap 2',
                     keywords: 'busui menyusui anak pendamping',
                     icon: HeartHandshake,
-                    run: () => go('/penerima/busui'),
+                    run: () => goFiltered(penerimaFilterPath(routes, 'busui'), { reset: true }),
                 },
                 {
                     id: 'batita',
@@ -165,7 +172,7 @@ export default function CommandPalette({ open, onClose, user, counts, theme, onT
                     hint: counts ? `${counts.batita} data` : 'Tahap 3',
                     keywords: 'batita anak bawah tiga tahun',
                     icon: Baby,
-                    run: () => go('/penerima/batita'),
+                    run: () => goFiltered(penerimaFilterPath(routes, 'batita'), { reset: true }),
                 },
                 {
                     id: 'balita',
@@ -174,7 +181,7 @@ export default function CommandPalette({ open, onClose, user, counts, theme, onT
                     hint: counts ? `${counts.balita} data` : 'Tahap 4',
                     keywords: 'balita anak bawah lima tahun',
                     icon: Smile,
-                    run: () => go('/penerima/balita'),
+                    run: () => goFiltered(penerimaFilterPath(routes, 'balita'), { reset: true }),
                 },
                 {
                     id: 'bumil-merah',
@@ -183,7 +190,7 @@ export default function CommandPalette({ open, onClose, user, counts, theme, onT
                     hint: 'Filter Merah & Kuning',
                     keywords: 'validasi merah kuning error perbaiki bumil',
                     icon: AlertCircle,
-                    run: () => go('/penerima/bumil?status_validasi=bermasalah'),
+                    run: () => goFiltered(penerimaFilterPath(routes, 'bumil'), { status_validasi: 'bermasalah' }),
                 },
                 {
                     id: 'busui-merah',
@@ -192,7 +199,7 @@ export default function CommandPalette({ open, onClose, user, counts, theme, onT
                     hint: 'Filter Merah & Kuning',
                     keywords: 'validasi merah kuning error perbaiki busui',
                     icon: AlertCircle,
-                    run: () => go('/penerima/busui?status_validasi=bermasalah'),
+                    run: () => goFiltered(penerimaFilterPath(routes, 'busui'), { status_validasi: 'bermasalah' }),
                 },
                 {
                     id: 'batita-merah',
@@ -201,7 +208,7 @@ export default function CommandPalette({ open, onClose, user, counts, theme, onT
                     hint: 'Filter Merah & Kuning',
                     keywords: 'validasi merah kuning error perbaiki batita',
                     icon: AlertCircle,
-                    run: () => go('/penerima/batita?status_validasi=bermasalah'),
+                    run: () => goFiltered(penerimaFilterPath(routes, 'batita'), { status_validasi: 'bermasalah' }),
                 },
                 {
                     id: 'balita-merah',
@@ -210,7 +217,7 @@ export default function CommandPalette({ open, onClose, user, counts, theme, onT
                     hint: 'Filter Merah & Kuning',
                     keywords: 'validasi merah kuning error perbaiki balita',
                     icon: AlertCircle,
-                    run: () => go('/penerima/balita?status_validasi=bermasalah'),
+                    run: () => goFiltered(penerimaFilterPath(routes, 'balita'), { status_validasi: 'bermasalah' }),
                 },
                 {
                     id: 'master-ibu',
@@ -219,7 +226,7 @@ export default function CommandPalette({ open, onClose, user, counts, theme, onT
                     hint: counts ? `${counts.master_ibu} arsip` : 'Arsip permanen',
                     keywords: 'ibu master arsip nik sinkron',
                     icon: Users,
-                    run: () => go('/master-ibu'),
+                    run: () => goFiltered(routes.masterIbuFilter, { reset: true }),
                 },
                 {
                     id: 'import',
@@ -228,7 +235,7 @@ export default function CommandPalette({ open, onClose, user, counts, theme, onT
                     hint: 'Template-04, Multi-Sheet, atau per kategori',
                     keywords: 'import impor unggah upload excel xlsx template',
                     icon: Upload,
-                    run: () => go('/import'),
+                    run: () => go(routes.import),
                 },
                 {
                     id: 'export',
@@ -237,7 +244,7 @@ export default function CommandPalette({ open, onClose, user, counts, theme, onT
                     hint: 'Unduh rekap & cetak A4 Landscape',
                     keywords: 'export excel pdf cetak laporan unduh',
                     icon: Download,
-                    run: () => go('/export'),
+                    run: () => go(routes.export),
                 },
             );
 
@@ -250,7 +257,7 @@ export default function CommandPalette({ open, onClose, user, counts, theme, onT
                         hint: 'Krajan, Cendil, Sukun, Kendal',
                         keywords: 'dusun posyandu wilayah',
                         icon: MapPin,
-                        run: () => go('/dusun'),
+                        run: () => go(routes.dusun),
                     },
                     {
                         id: 'kolom',
@@ -259,7 +266,7 @@ export default function CommandPalette({ open, onClose, user, counts, theme, onT
                         hint: 'Tambah field khusus per kategori',
                         keywords: 'kolom custom dinamis field',
                         icon: Columns3,
-                        run: () => go('/kolom'),
+                        run: () => go(routes.kolom),
                     },
                     {
                         id: 'pengaturan',
@@ -268,7 +275,7 @@ export default function CommandPalette({ open, onClose, user, counts, theme, onT
                         hint: 'Profil, ganti sandi, akun petugas',
                         keywords: 'pengaturan akun user password profil',
                         icon: Settings,
-                        run: () => go('/pengaturan'),
+                        run: () => go(routes.pengaturan),
                     },
                 );
             }
@@ -299,7 +306,7 @@ export default function CommandPalette({ open, onClose, user, counts, theme, onT
         );
 
         return list;
-    }, [user, counts, theme, isMonitorOnlyDev]);
+    }, [user, counts, theme, isMonitorOnlyDev, routes]);
 
     const items = useMemo<PaletteItem[]>(() => {
         const q = query.trim().toLowerCase();
@@ -313,7 +320,7 @@ export default function CommandPalette({ open, onClose, user, counts, theme, onT
                     label: m.nama,
                     hint: formatNikGroups(m.nik),
                     icon: UserCheck,
-                    run: () => go(`/master-ibu?search=${encodeURIComponent(m.nik)}`),
+                    run: () => goFiltered(routes.masterIbuFilter, { search: m.nik }),
                 });
             }
         }
@@ -328,45 +335,45 @@ export default function CommandPalette({ open, onClose, user, counts, theme, onT
         result.push(...matchedBase);
 
         if (!isMonitorOnlyDev && q.length >= 2) {
-            const encoded = encodeURIComponent(query.trim());
+            const term = query.trim();
             result.push(
                 {
                     id: 'search-bumil',
-                    group: `Cari "${query.trim()}" di Penerima`,
+                    group: `Cari "${term}" di Penerima`,
                     label: `Cari di Ibu Hamil`,
                     hint: 'Buka daftar tersaring',
                     icon: ArrowRight,
-                    run: () => go(`/penerima/bumil?search=${encoded}`),
+                    run: () => goFiltered(penerimaFilterPath(routes, 'bumil'), { search: term }),
                 },
                 {
                     id: 'search-busui',
-                    group: `Cari "${query.trim()}" di Penerima`,
+                    group: `Cari "${term}" di Penerima`,
                     label: `Cari di Ibu Menyusui`,
                     hint: 'Buka daftar tersaring',
                     icon: ArrowRight,
-                    run: () => go(`/penerima/busui?search=${encoded}`),
+                    run: () => goFiltered(penerimaFilterPath(routes, 'busui'), { search: term }),
                 },
                 {
                     id: 'search-batita',
-                    group: `Cari "${query.trim()}" di Penerima`,
+                    group: `Cari "${term}" di Penerima`,
                     label: `Cari di Batita`,
                     hint: 'Buka daftar tersaring',
                     icon: ArrowRight,
-                    run: () => go(`/penerima/batita?search=${encoded}`),
+                    run: () => goFiltered(penerimaFilterPath(routes, 'batita'), { search: term }),
                 },
                 {
                     id: 'search-balita',
-                    group: `Cari "${query.trim()}" di Penerima`,
+                    group: `Cari "${term}" di Penerima`,
                     label: `Cari di Balita`,
                     hint: 'Buka daftar tersaring',
                     icon: ArrowRight,
-                    run: () => go(`/penerima/balita?search=${encoded}`),
+                    run: () => goFiltered(penerimaFilterPath(routes, 'balita'), { search: term }),
                 },
             );
         }
 
         return result;
-    }, [baseItems, motherHits, query, isMonitorOnlyDev]);
+    }, [baseItems, motherHits, query, isMonitorOnlyDev, routes]);
 
     useEffect(() => {
         setActiveIdx(0);

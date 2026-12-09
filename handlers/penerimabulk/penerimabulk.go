@@ -12,6 +12,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/actions"
+	"app/mbg"
 	"app/models"
 )
 
@@ -23,8 +24,8 @@ type BulkDeleteForm struct {
 }
 
 func Destroy(r *web.Request) *web.Response {
-	kode := r.PathValue("kategori")
-	if !models.ValidKategoriKode(kode) {
+	kode, ok := mbg.PathsFrom(r).ResolveKategori(r.PathValue("kategori"))
+	if !ok {
 		return web.Abort(http.StatusNotFound)
 	}
 	kategori, err := models.FindKategoriByKode(r, kode)

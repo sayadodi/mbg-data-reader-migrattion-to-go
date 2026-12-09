@@ -18,6 +18,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 
 import ConfirmDialog from '../../components/ConfirmDialog';
 import AdminLayout from '../../layouts/AdminLayout';
+import { useAppRoutes } from '../../lib/routes';
 
 interface Props {
     health: {
@@ -82,6 +83,7 @@ export default function DevMonitor({
     activities,
     logViewer,
 }: Props) {
+    const routes = useAppRoutes();
     const [busyAction, setBusyAction] = useState<
         'full-access' | 'backup' | 'optimize' | 'test-alert' | 'clear-logs' | null
     >(null);
@@ -103,16 +105,18 @@ export default function DevMonitor({
 
     const toggleMaintenance = (e: FormEvent) => {
         e.preventDefault();
+        if (!routes.devMaintenance) return;
         maintForm.transform((d) => ({
             ...d,
             enabled: !maintenanceState.enabled,
         }));
-        maintForm.post('/dev/monitor/maintenance', {
+        maintForm.post(routes.devMaintenance, {
             preserveScroll: true,
         });
     };
 
-    const runAction = (action: 'full-access' | 'backup' | 'optimize' | 'test-alert' | 'clear-logs', url: string) => {
+    const runAction = (action: 'full-access' | 'backup' | 'optimize' | 'test-alert' | 'clear-logs', url?: string) => {
+        if (!url) return;
         setBusyAction(action);
         router.post(
             url,
@@ -132,7 +136,7 @@ export default function DevMonitor({
             setConfirmAction('full-access');
             return;
         }
-        runAction('full-access', '/dev/monitor/toggle-access');
+        runAction('full-access', routes.devToggleAccess);
     };
 
     return (
@@ -309,7 +313,7 @@ export default function DevMonitor({
                             <button
                                 type="button"
                                 disabled={busyAction !== null}
-                                onClick={() => runAction('backup', '/dev/monitor/backup')}
+                                onClick={() => runAction('backup', routes.devBackup)}
                                 className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-[#1B4332] hover:bg-[#143326] text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
                             >
                                 <HardDrive size={14} /> {busyAction === 'backup' ? 'Membuat ZIP...' : 'Backup Manual'}
@@ -317,7 +321,7 @@ export default function DevMonitor({
                             <button
                                 type="button"
                                 disabled={busyAction !== null}
-                                onClick={() => runAction('optimize', '/dev/monitor/optimize')}
+                                onClick={() => runAction('optimize', routes.devOptimize)}
                                 className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border border-[#E4DFD3] dark:border-[#2C332F] text-xs font-bold hover:border-[#1B4332] disabled:opacity-50 cursor-pointer"
                             >
                                 <RefreshCw size={14} className={busyAction === 'optimize' ? 'animate-spin' : ''} />{' '}
@@ -326,7 +330,7 @@ export default function DevMonitor({
                             <button
                                 type="button"
                                 disabled={busyAction !== null}
-                                onClick={() => runAction('test-alert', '/dev/monitor/test-alert')}
+                                onClick={() => runAction('test-alert', routes.devTestAlert)}
                                 className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border border-[#E4DFD3] dark:border-[#2C332F] text-xs font-bold hover:border-[#1B4332] disabled:opacity-50 cursor-pointer"
                             >
                                 <Bell size={14} /> {busyAction === 'test-alert' ? 'Mengirim...' : 'Tes Alert TG'}
@@ -474,9 +478,9 @@ export default function DevMonitor({
                 processing={busyAction === confirmAction}
                 onConfirm={() => {
                     if (confirmAction === 'clear-logs') {
-                        runAction('clear-logs', '/dev/monitor/clear-logs');
+                        runAction('clear-logs', routes.devClearLogs);
                     } else if (confirmAction === 'full-access') {
-                        runAction('full-access', '/dev/monitor/toggle-access');
+                        runAction('full-access', routes.devToggleAccess);
                     }
                 }}
                 onClose={() => setConfirmAction(null)}

@@ -14,6 +14,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/actions"
+	"app/mbg"
 	"app/models"
 )
 
@@ -25,6 +26,32 @@ type ListFilters struct {
 	Status  string `json:"status"`
 	PerPage int    `json:"per_page"`
 	Page    int    `json:"page"`
+}
+
+type FilterRequest struct {
+	ListFilters
+	Reset bool `json:"reset"`
+}
+
+const masterIbuFilterSessionKey = "mbg_flt_masteribu"
+
+func Filter(r *web.Request) *web.Response {
+	req, err := r.Bind[FilterRequest]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	if r.HasSession() {
+		if req.Reset {
+			r.Session().Forget(masterIbuFilterSessionKey)
+		} else {
+			req.Search = strings.TrimSpace(req.Search)
+			if len(req.Search) > 120 {
+				req.Search = req.Search[:120]
+			}
+			r.Session().Put(masterIbuFilterSessionKey, req.ListFilters)
+		}
+	}
+	return web.Redirect(mbg.PathsFrom(r).MasterIbu)
 }
 
 type SearchFilters struct {
@@ -88,7 +115,12 @@ type MasterIbuRow struct {
 
 func Index(r *web.Request) *web.Response {
 	user := models.CurrentUser(r)
-	filters, _ := r.Query[ListFilters]()
+	var filters ListFilters
+	if r.HasSession() {
+		if saved, ok := r.Session().Value[ListFilters](masterIbuFilterSessionKey); ok {
+			filters = saved
+		}
+	}
 
 	perPage := 15
 	switch filters.PerPage {
@@ -388,7 +420,7 @@ func Index(r *web.Request) *web.Response {
 func Search(r *web.Request) *web.Response {
 	user := models.CurrentUser(r)
 	dusunScope := user.EffectiveDusunID()
-	f, _ := r.Query[SearchFilters]()
+	f, _ := r.Bind[SearchFilters]()
 
 	qText := strings.TrimSpace(f.Q)
 
