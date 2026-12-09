@@ -1,0 +1,10 @@
+{
+    "name": "mbg-datareader-cpanel-bridge",
+    "version": "1.0.0",
+    "private": true,
+    "description": "Zero-dependency Phusion Passenger Node.js bridge for MBG DataReader Go binary",
+    "main": "app.js",
+    "scripts": {
+        "start": "node app.js"
+    }
+}
