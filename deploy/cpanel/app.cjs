@@ -134,7 +134,6 @@ function ensureGoServer() {
         });
 
         goChild = child;
-        goPort = port;
 
         if (child.stdout) {
             child.stdout.on('data', (chunk) => process.stdout.write(chunk));
@@ -163,6 +162,7 @@ function ensureGoServer() {
         });
 
         await waitForReady(port, child);
+        goPort = port;
         log('INFO', `mbg-server is ready on 127.0.0.1:${port}`);
         return port;
     })().catch((err) => {

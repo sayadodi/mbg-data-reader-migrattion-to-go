@@ -49,9 +49,10 @@ Setiap kali Anda melakukan `git push origin main`, GitHub Actions otomatis menja
    DB_TIME_PRECISION=0
    SERVER_MAX_CONNECTIONS=1024
 
-   SESSION_DRIVER=database
-   CACHE_STORE=database
-   QUEUE_CONNECTION=database
+   # Penting untuk shared hosting MariaDB: gunakan file/memory/sync (bukan database)
+   SESSION_DRIVER=file
+   CACHE_STORE=memory
+   QUEUE_CONNECTION=sync
    ```
 3. Generate `APP_KEY` yang aman melalui **Terminal** cPanel (atau buat secara lokal):
    ```bash
