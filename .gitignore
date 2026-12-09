@@ -1,0 +1,50 @@
+# Compiled Go binaries
+/app
+/app.exe
+/mbg-server
+/mbg-server.exe
+*.exe
+
+# Environment & secrets (keep only .env.example and .env.testing)
+.env
+.env.local
+.env.production
+.env.*.local
+
+# Frontend dependencies & build artifacts
+/node_modules
+/.vite
+/public/build
+/public/hot
+/bootstrap/ssr
+
+# Runtime storage (backups, logs, sessions, maintenance state)
+/storage/app/private/*
+!/storage/app/private/.gitignore
+/storage/app/public/*
+!/storage/app/public/.gitignore
+/storage/framework/sessions/*
+!/storage/framework/sessions/.gitignore
+/storage/framework/air
+/storage/framework/air-queue
+/storage/logs/*
+!/storage/logs/.gitignore
+/tmp
+
+# Local databases, dumps, and archives
+*.sql
+*.sqlite
+*.sqlite3
+*.db
+*.zip
+*.log
+
+# Internal planning notes, AI tooling, and OS/IDE files
+/PRD_ARSITEKTUR_MIGRASI_LARAVEL_GO.md
+/.agents
+/AGENTS.md
+/CLAUDE.md
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

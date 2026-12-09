@@ -1,0 +1,134 @@
+name: CI & Publish cPanel Deploy Branch
+
+on:
+    push:
+        branches:
+            - main
+    pull_request:
+        branches:
+            - main
+    workflow_dispatch:
+
+permissions:
+    contents: write
+
+concurrency:
+    group: ci-deploy-${{ github.ref }}
+    cancel-in-progress: true
+
+jobs:
+    verify:
+        name: Lint, Typecheck, Build & Test
+        runs-on: ubuntu-latest
+        env:
+            GOTOOLCHAIN: auto
+        steps:
+            - name: Checkout source
+              uses: actions/checkout@v4
+
+            - name: Setup Node.js
+              uses: actions/setup-node@v4
+              with:
+                  node-version: 24
+                  cache: npm
+
+            - name: Setup Go
+              uses: actions/setup-go@v5
+              with:
+                  go-version-file: go.mod
+                  cache: true
+
+            - name: Install frontend dependencies
+              run: npm ci
+
+            - name: Format, lint & typecheck frontend
+              run: |
+                  npm run check
+                  npm run types:check
+
+            - name: Build production frontend assets
+              run: npm run build
+
+            - name: Vet & test Go backend
+              run: |
+                  go vet ./...
+                  go test -race -v ./...
+
+    publish-deploy-branch:
+        name: Build Linux Binary & Update deploy Branch
+        needs: verify
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        runs-on: ubuntu-latest
+        env:
+            GOTOOLCHAIN: auto
+        steps:
+            - name: Checkout main
+              uses: actions/checkout@v4
+              with:
+                  fetch-depth: 0
+
+            - name: Setup Node.js
+              uses: actions/setup-node@v4
+              with:
+                  node-version: 24
+                  cache: npm
+
+            - name: Setup Go
+              uses: actions/setup-go@v5
+              with:
+                  go-version-file: go.mod
+                  cache: true
+
+            - name: Build frontend production bundle
+              run: |
+                  npm ci
+                  npm run build
+
+            - name: Cross-compile static Linux amd64 binary
+              run: |
+                  mkdir -p /tmp/mbg-dist/docs
+                  GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /tmp/mbg-dist/mbg-server .
+                  chmod 755 /tmp/mbg-dist/mbg-server
+                  ls -lh /tmp/mbg-dist/mbg-server
+
+            - name: Stage runtime files for cPanel Passenger
+              run: |
+                  cp deploy/cpanel/app.cjs /tmp/mbg-dist/app.js
+                  cp deploy/cpanel/package.json /tmp/mbg-dist/package.json
+                  cp deploy/cpanel/.cpanel.yml /tmp/mbg-dist/.cpanel.yml
+                  cp deploy/cpanel/.gitignore /tmp/mbg-dist/.gitignore
+                  cp .env.example /tmp/mbg-dist/.env.example
+                  cp -r public /tmp/mbg-dist/public
+                  cp docs/template-import-penerima-manfaat-posyandu.xlsx /tmp/mbg-dist/docs/template-import-penerima-manfaat-posyandu.xlsx
+
+            - name: Commit fast-forward update to deploy branch
+              run: |
+                  SOURCE_SHA="$(git rev-parse --short HEAD)"
+                  SOURCE_MSG="$(git log -1 --pretty=%s)"
+
+                  git config user.name "github-actions[bot]"
+                  git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+                  WORKTREE_DIR="/tmp/deploy-worktree"
+                  if git ls-remote --exit-code --heads origin deploy >/dev/null 2>&1; then
+                    git fetch origin deploy:deploy
+                    git worktree add "$WORKTREE_DIR" deploy
+                  else
+                    git worktree add --orphan -b deploy "$WORKTREE_DIR"
+                  fi
+
+                  cd "$WORKTREE_DIR"
+                  # Remove previous tracked files so obsolete Vite asset hashes are pruned cleanly
+                  git rm -rf . >/dev/null 2>&1 || true
+
+                  cp -a /tmp/mbg-dist/. .
+                  chmod 755 mbg-server
+
+                  git add -A
+                  if git diff --cached --quiet; then
+                    echo "No runtime changes to deploy."
+                    exit 0
+                  fi
+
+                  git commit -m "deploy: build from main@${SOURCE_SHA} (${SOURCE_MSG})"
+                  git push origin deploy

@@ -1,0 +1,7 @@
+---
+deployment:
+  tasks:
+    - /bin/chmod 755 mbg-server
+    - /bin/mkdir -p tmp storage/app/private/backups storage/app/public storage/logs storage/framework/sessions
+    - /bin/sh -c 'if [ -f .env ]; then ./mbg-server migrate --force && ./mbg-server db:seed --force; fi'
+    - /bin/touch tmp/restart.txt
